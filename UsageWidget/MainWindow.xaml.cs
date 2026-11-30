@@ -303,6 +303,11 @@ public partial class MainWindow : Window
                 case "toggleLogoPin": ToggleLogoPin(); break;
                 case "toggleFullscreenHide": ToggleFullscreenHide(); break;
                 case "toggleTrayMode": ToggleTrayMode(); break;
+                case "readTrayIconVisibility": RefreshTrayIconVisibility(); break;
+                case "setTrayIconVisibility":
+                    if (root.TryGetProperty("visible", out var trayIconVisible) && trayIconVisible.ValueKind is JsonValueKind.True or JsonValueKind.False)
+                        await SetTrayIconVisibilityAsync(trayIconVisible.GetBoolean());
+                    break;
                 case "openWindowsTraySettings": OpenWindowsTraySettings(); break;
                 case "logoMenu": if (_viewMode == WidgetViewMode.Logo) ShowLogoMenu(); break;
                 case "toggleMotion":
@@ -568,7 +573,7 @@ public partial class MainWindow : Window
         var payload = JsonSerializer.Serialize(new
         {
             busy = _busy, pinned = _cardPinned, logoPinned = _logoPinned, hideLogoInFullscreen = _hideLogoInFullscreen,
-            trayMode = _trayMode,
+            trayMode = _trayMode, trayIconVisibility = TrayIconVisibilityState,
             collapsed = _viewMode != WidgetViewMode.Expanded, viewMode = (int)_viewMode, viewRevision = _viewRevision,
             bridgeInstalled = Claude.Installed, notice = _notice, authBusy = AuthBusy, loginProvider = _loginProvider,
             animateTransitions = _animateTransitions, transitionPhase = _transitionPhase, transitionFrom = (int)_transitionFrom,

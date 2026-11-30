@@ -55,6 +55,7 @@ const previewApi = previewParams.get('api');
 const previewApiCost = previewApi === 'permission' ? { status: 'permissionRequired' }
   : { status: 'ready', hasKey: true, spent: 3.42, limit: previewApi === 'usage' ? null : 20 };
 const previewState = { ...initial, busy: false, trayMode: previewDocked, viewMode: previewMode, lastCardView: previewMode,
+  trayIconVisibility: { supported: true, visible: false },
   openAiCost: previewApiCost, accounts: initial.accounts.map(account => ({ ...account, status: 'connected' })), providers: [
   { id: 'codex', status: 'ready', message: '계정 사용량', updatedAt: new Date().toISOString(), windows: [{ key: 'primary', label: '주간', usedPercent: 8, remainingPercent: 92, resetsAt: Date.now() / 1000 + 273000 }] },
   { id: 'claude', status: 'ready', message: 'Claude Code에서 수신', updatedAt: new Date().toISOString(), windows: [{ key: 'five_hour', label: '5시간', usedPercent: 36, remainingPercent: 64, resetsAt: Date.now() / 1000 + 8280 }, { key: 'seven_day', label: '주간', usedPercent: 62, remainingPercent: 38, resetsAt: Date.now() / 1000 + 180000 }] }
@@ -393,6 +394,14 @@ function SettingsHome({ state, onNavigate, onQuit }) {
 
 function AppearanceSettings({ state, onAction }) {
   const menuBar = state.platform === 'macos';
+  const trayIcon = state.trayIconVisibility;
+  useEffect(() => {
+    if (!native || menuBar) return;
+    const refresh = () => send('readTrayIconVisibility');
+    refresh();
+    window.addEventListener('focus', refresh);
+    return () => window.removeEventListener('focus', refresh);
+  }, [menuBar]);
   return <div className="appearance-settings">
     <section className="settings-section"><h3 className="settings-section-title">애니메이션</h3>
       <button className="settings-switch-row" role="switch" aria-label="화면 전환 애니메이션" aria-checked={state.animateTransitions !== false} onClick={() => onAction('toggleMotion')}>
@@ -405,6 +414,15 @@ function AppearanceSettings({ state, onAction }) {
         <span><strong>트레이 모드</strong><small>간략·상세 보기를 알림 영역 옆에서 열고, 바깥을 조작하면 자동으로 접습니다.</small></span>
         <span className="settings-switch" aria-hidden="true" />
       </button>
+      {trayIcon && <button className="settings-switch-row tray-icon-visibility" role="switch"
+        aria-label="트레이 아이콘 항상 표시" aria-checked={trayIcon.visible === true} aria-describedby="tray-icon-visibility-hint"
+        disabled={!trayIcon.supported || trayIcon.saving} aria-busy={!!trayIcon.saving}
+        onClick={() => onAction('setTrayIconVisibility', { visible: !trayIcon.visible })}>
+        <span><strong>트레이 아이콘 항상 표시</strong><small id="tray-icon-visibility-hint">
+          {trayIcon.saving ? 'Windows에 적용 중…' : trayIcon.supported ? 'AI Usage를 작업 표시줄 오른쪽에 바로 표시합니다.' : 'Windows 작업 표시줄 설정에서 변경할 수 있어요.'}
+        </small></span><span className="settings-switch" aria-hidden="true" />
+      </button>}
+      {trayIcon?.message && <div role="status" className="notice taskbar-icon-settings">{trayIcon.message}</div>}
       {native && <button className="account-secondary taskbar-icon-settings" onClick={() => onAction('openWindowsTraySettings')}>
         작업 표시줄 아이콘 설정<ArrowUpRight size={12} aria-hidden="true" />
       </button>}
@@ -585,6 +603,7 @@ function App() {
     else if (name === 'toggleLogoPin') setState(s => ({ ...s, logoPinned: s.logoPinned === false }));
     else if (name === 'toggleFullscreenHide') setState(s => ({ ...s, hideLogoInFullscreen: s.hideLogoInFullscreen === false }));
     else if (name === 'toggleTrayMode') setState(s => ({ ...s, trayMode: !s.trayMode }));
+    else if (name === 'setTrayIconVisibility' && preview) setState(s => ({ ...s, trayIconVisibility: { ...s.trayIconVisibility, visible: extra.visible } }));
     else if (name === 'dock') setState(s => ({ ...s, anchorCorner: extra.corner ?? 1 }));
     else if (name === 'toggleMotion') setState(s => ({ ...s, animateTransitions: s.animateTransitions === false }));
     else if (name === 'checkUpdates') setState(s => ({ ...s, update: { phase: 'upToDate', currentVersion: '1.1.0', message: '디자인 미리보기입니다. 실제 업데이트는 설치된 앱에서 확인해주세요.', canCheck: true } }));
@@ -693,7 +712,7 @@ function App() {
   </AnimatePresence>
   {previewTray && <canvas ref={previewMotion.canvas} className="preview-tray-canvas" hidden={!previewMotion.warping} aria-hidden="true" />}
   {previewTray && <button className="preview-tray-restore" aria-expanded={!previewTrayStowed}
-    onClick={() => setPreviewTrayStowed(stowed => !stowed)}><Triangle connected={allConnected} />{previewTrayStowed ? '트레이 아이콘 · 위젯 다시 표시' : '트레이 아이콘 · 수납'}</button>}
+    onClick={() => setPreviewTrayStowed(stowed => !stowed)}><span className="preview-tray-icon" aria-hidden="true"><Triangle connected /></span>{previewTrayStowed ? '트레이 아이콘 · 위젯 다시 표시' : '트레이 아이콘 · 수납'}</button>}
   {logoMoving && <motion.div key={`transition-mark-${revision}`} className="transition-mark" aria-hidden="true"
     initial={{ opacity: 1, left: markFromLogo ? 9 : 17, top: markFromLogo ? 9 : 11, width: markFromLogo ? 28 : 26, height: markFromLogo ? 28 : 26 }}
     animate={{ opacity: 1, left: markAtLogo ? 9 : 17, top: markAtLogo ? 9 : 11, width: markAtLogo ? 28 : 26, height: markAtLogo ? 28 : 26 }}

@@ -24,8 +24,7 @@ public partial class MainWindow
     private void InitializePresence()
     {
         ApplyPresencePolicy();
-        // Use the existing triangle resource for both the window and recovery control.
-        using var resource = Application.GetResourceStream(new Uri("pack://application:,,,/AIUsageWidget;component/Assets/usage-widget.ico"))!.Stream;
+        using var resource = Application.GetResourceStream(new Uri("pack://application:,,,/AIUsageWidget;component/Assets/usage-widget-tray.ico"))!.Stream;
         _trayIcon = new System.Drawing.Icon(resource);
         _presenceMenu = new Forms.ContextMenuStrip();
         _presenceMenu.Opening += (_, e) => { PopulatePresenceMenu(); e.Cancel = false; };

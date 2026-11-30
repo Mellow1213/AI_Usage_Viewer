@@ -8,7 +8,7 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <RollForward>Major</RollForward>
     <AssemblyName>AIUsageWidget</AssemblyName>
-    <Version>1.3.0</Version>
+    <Version>1.3.1</Version>
     <StartupObject>UsageWidget.App</StartupObject>
     <ApplicationIcon>Assets\usage-widget.ico</ApplicationIcon>
     <!-- Debug symbols stay in local build output; public packages must not contain developer source paths. -->
@@ -28,6 +28,7 @@
     <Content Include="../LICENSE" Link="LICENSE" CopyToPublishDirectory="PreserveNewest" />
     <InternalsVisibleTo Include="UsageWidget.Verification" />
     <Resource Include="Assets/usage-widget.ico" />
+    <Resource Include="Assets/usage-widget-tray.ico" />
     <Resource Include="Assets/usage-widget.png" />
   </ItemGroup>
   <Target Name="RemoveStalePublishSymbols" AfterTargets="Publish" Condition="'$(PublishDir)' != '' and Exists('$(PublishDir)')">

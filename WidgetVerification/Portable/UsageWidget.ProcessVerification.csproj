@@ -11,6 +11,7 @@
     <Compile Include="../../UsageWidget/UsageHistory.cs" Link="Production/UsageHistory.cs" />
     <Compile Include="../../UsageWidget/OpenAiCosts.cs" Link="Production/OpenAiCosts.cs" />
     <Compile Include="../../UsageWidget/TrayPlacement.cs;../../UsageWidget/WidgetAnchorCorner.cs" Link="Production/%(Filename)%(Extension)" />
+    <Compile Include="../../UsageWidget/WindowsTrayIconVisibility.cs" Link="Production/WindowsTrayIconVisibility.cs" />
     <Compile Include="../../UsageWidget/AccountConnection.cs;../../UsageWidget/AccountSessions.cs;../../UsageWidget/AiAccountProfiles.cs;../../UsageWidget/ClaudeAuthClient.cs;../../UsageWidget/ClaudeBridge.cs;../../UsageWidget/ClaudeUsageControl.cs;../../UsageWidget/CodexAccounts.cs;../../UsageWidget/CodexClient.cs;../../UsageWidget/DailyUsageTracker.cs;../../UsageWidget/DashboardPreferences.cs;../../UsageWidget/MeasurementPreferences.cs;../../UsageWidget/UsageModels.cs;../../UsageWidget/WidgetStorage.cs"
              Link="Production/%(Filename)%(Extension)" />
   </ItemGroup>

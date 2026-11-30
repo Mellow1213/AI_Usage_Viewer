@@ -25,6 +25,7 @@ UsageHistoryChecks.Run(Path.Combine(root, "usage-history"), Check);
 StorageIsolationChecks.Run(Path.Combine(root, "storage-isolation"), Check);
 await OpenAiCostChecks.RunAsync(Check);
 TrayPlacementChecks.Run(Check);
+if (OperatingSystem.IsWindows()) TrayIconVisibilityChecks.Run(Check);
 async Task Stopped(int pid)
 {
     for (var attempt = 0; attempt < 100; attempt++)

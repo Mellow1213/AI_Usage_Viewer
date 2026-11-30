@@ -2,7 +2,7 @@
 
 Codex와 Claude의 **구독 잔여량·초기화 시간·관측 소비량**을 확인하는 Windows x64 데스크톱 위젯입니다. 여러 계정을 한곳에서 보고, 필요할 때 별도 사용량 추이 화면으로 최근 소비를 살펴볼 수 있습니다.
 
-**[Windows 설치 파일 다운로드](https://github.com/Mellow1213/AI_Usage_Viewer/releases/latest/download/Mellow.AIUsageViewer-win-Setup.exe)** · [Portable ZIP](https://github.com/Mellow1213/AI_Usage_Viewer/releases/latest/download/Mellow.AIUsageViewer-win-Portable.zip) · [1.3.0 변경 사항](docs/releases/1.3.0.md) · [문제 보고](https://github.com/Mellow1213/AI_Usage_Viewer/issues)
+**[Windows 설치 파일 다운로드](https://github.com/Mellow1213/AI_Usage_Viewer/releases/latest/download/Mellow.AIUsageViewer-win-Setup.exe)** · [Portable ZIP](https://github.com/Mellow1213/AI_Usage_Viewer/releases/latest/download/Mellow.AIUsageViewer-win-Portable.zip) · [1.3.1 변경 사항](docs/releases/1.3.1.md) · [문제 보고](https://github.com/Mellow1213/AI_Usage_Viewer/issues)
 
 - [Windows 버전](#windows-버전)
 - [macOS 버전](#macos-버전)
@@ -170,6 +170,7 @@ Claude는 주간 잔여량을 크게, 5시간 잔여량을 보조로 표시합�
 | 트레이 아이콘 클릭 | 트레이 모드에서는 Windows 알림 영역 쪽에 이전 보기를 열거나 수납합니다. 플로팅 모드에서는 수납 전 화면과 위치로 복원합니다. 수납 중에도 사용량을 갱신합니다. |
 | Ctrl+Alt+L·트레이의 로고 찾기 | 현재 위치에서 앞으로 표시하고 약 1.4초 동안 링으로 강조. 위치·보기·키보드 포커스와 기존 고정 설정 유지 |
 | 설정 → 화면 설정 | 트레이 모드와 전환 효과. 플로팅 모드에서는 화면 모서리, 로고 고정·전체 화면 숨김도 설정할 수 있습니다. |
+| 설정 → 화면 설정 → 트레이 아이콘 항상 표시 | Windows 11에서 AI Usage 아이콘을 알림 영역에 바로 표시합니다. 끄면 숨겨진 아이콘 메뉴에서 열 수 있습니다. |
 | 설정 → 계정 관리 | AI 추가·로그인·별명·삭제 |
 | 설정 → 사용량 측정 → 그래프 보기 | 필요할 때 여는 최근 기간 분석 |
 | 설정 → 사용 기록 | 일별·시간별·주별 기록 |
@@ -181,6 +182,8 @@ Claude는 주간 잔여량을 크게, 5시간 잔여량을 보조로 표시합�
 설정의 상단 경로는 실제로 거쳐 온 화면을 표시합니다. **뒤로**는 직전 화면으로 한 단계 이동하고, **×**나 경로의 **사용량**은 설정 전체를 닫아 원래 카드로 돌아갑니다. 메인의 AI 추가·관측 측정 바로가기에서 열었다면 뒤로 가기도 메인으로 돌아갑니다. 계정 추가를 완료하면 계정 관리로 이동하며, 뒤로 가기로 계정 선택 화면을 다시 열지 않습니다.
 
 카드 폭은 304 DIP, 로고만 보기는 48×48 DIP이며 Windows 배율을 따릅니다. 위치·고정·보기 모드·화면 모서리·전환 효과를 저장합니다. 계정이 많으면 카드 영역을 스크롤합니다. 로고만 보기에서도 조회·관측 집계는 계속합니다.
+
+트레이 아이콘의 표시 여부는 현재 PC의 Windows 사용자 설정에 저장됩니다. Windows가 알림 영역의 아이콘 순서를 정합니다. 앱에서 표시를 바꿀 수 없으면 **작업 표시줄 아이콘 설정**을 열어 AI Usage 항목을 변경할 수 있습니다.
 
 ## 업데이트와 제거
 
@@ -238,6 +241,8 @@ UI만 살펴보려면 `WidgetUI`에서 `npm run dev` 후 표시된 로컬 URL에
 
 ## 변경 이력과 문서
 
+**1.3.1**에서 Windows 11 트레이 아이콘 항상 표시 옵션을 추가하고 트레이 아이콘 배경을 둥근 사각형으로 바꿨습니다.
+
 **1.3.0**에서 트레이 아이콘으로 수납·복원되는 애니메이션과 위젯 바깥 조작 시 자동 수납을 추가했습니다.
 
 **1.2.15**에서 트레이 모드와 OpenAI API 비용 카드를 추가했습니다.
@@ -258,7 +263,7 @@ UI만 살펴보려면 `WidgetUI`에서 `npm run dev` 후 표시된 로컬 URL에
 
 **1.2.7**: 별도 사용량 추이 화면, 현재 시각 기준 즉시 계산, 구간 상세·관측 공백 표시, Windows 전용 빌드·배포로 정리했습니다.
 
-- [1.3.0 릴리스 노트](docs/releases/1.3.0.md) · [1.2.15 릴리스 노트](docs/releases/1.2.15.md) · [1.2.14 릴리스 노트](docs/releases/1.2.14.md) · [1.2.13 릴리스 노트](docs/releases/1.2.13.md) · [1.2.12 릴리스 노트](docs/releases/1.2.12.md) · [1.2.11 릴리스 노트](docs/releases/1.2.11.md) · [1.2.10 릴리스 노트](docs/releases/1.2.10.md) · [1.2.9 릴리스 노트](docs/releases/1.2.9.md) · [전체 Releases](https://github.com/Mellow1213/AI_Usage_Viewer/releases)
+- [1.3.1 릴리스 노트](docs/releases/1.3.1.md) · [1.3.0 릴리스 노트](docs/releases/1.3.0.md) · [1.2.15 릴리스 노트](docs/releases/1.2.15.md) · [1.2.14 릴리스 노트](docs/releases/1.2.14.md) · [1.2.13 릴리스 노트](docs/releases/1.2.13.md) · [1.2.12 릴리스 노트](docs/releases/1.2.12.md) · [1.2.11 릴리스 노트](docs/releases/1.2.11.md) · [1.2.10 릴리스 노트](docs/releases/1.2.10.md) · [1.2.9 릴리스 노트](docs/releases/1.2.9.md) · [전체 Releases](https://github.com/Mellow1213/AI_Usage_Viewer/releases)
 - [Windows 개발 안내](UsageWidget/README.md) · [배포 가이드](docs/releasing.md)
 - [README 구성 점검표와 참고 저장소](docs/readme-checklist.md)
 - [성능 측정 기록](docs/performance.md) · [메모리 측정 기록](docs/memory.md)

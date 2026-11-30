@@ -188,6 +188,8 @@ powershell.exe -NoProfile -STA -File .\UsageWidget\Tools\generate-icon.ps1
 
 Windows 아이콘은 16~256px의 10개 해상도를 포함하며, 벡터 원본을 각 크기로 렌더링합니다.
 
+알림 영역에서 쓰는 [트레이 ICO](Assets/usage-widget-tray.ico)는 같은 삼각형 세 개와 둥근 사각형 배경을 사용합니다. 기본 16px 프레임의 모서리 반경은 4px입니다. 트레이 ICO만 다시 생성할 때는 `powershell.exe -NoProfile -STA -File .\UsageWidget\Tools\generate-icon.ps1 -Tray`를 실행합니다.
+
 공통 UI의 아이콘 버튼은 26×26px로 통일하고 기본 안쪽 여백과 SVG 자동 축소를 제거했습니다. Codex의 `⌘`는 글꼴의 기준선 영향을 받지 않도록 `lucide-react`의 `Command` SVG로 표시합니다. 사용량 카드와 계정 추가 목록 모두 컨테이너 중앙에 정렬하며 기존 삼각형 로고는 유지합니다.
 
 ## 저장 파일과 이전 버전 호환
