@@ -1,0 +1,24 @@
+.openai-cost .provider-brand { margin: 0; }
+.openai-cost { min-width: 0; grid-column: 1 / -1; }
+.openai-cost-values {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  column-gap: 7px;
+  margin: 3px 0 7px;
+  color: var(--accent);
+  font-variant-numeric: tabular-nums;
+}
+.openai-cost-values > strong { font-size: 29px; font-weight: 500; letter-spacing: -1px; line-height: 1.12; overflow-wrap: anywhere; }
+.openai-cost-limit { color: #b2bab2; font-size: 18px; line-height: 1.3; overflow-wrap: anywhere; }
+.openai-cost-limit > span { color: #8c978a; }
+.openai-cost .meter { height: 4px; }
+.openai-cost-remaining { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px; margin-top: 6px; font-size: 10px; color: #b2bab2; }
+.openai-cost-remaining > strong { color: #e1e8dd; font-size: inherit; line-height: inherit; font-weight: 500; letter-spacing: 0; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.openai-cost-status { margin: 10px 0 3px; font-size: 14px; font-weight: 600; }
+.openai-cost-note { margin: 5px 0 0; color: #b2bab2; font-size: 10px; line-height: 1.5; }
+.openai-cost .openai-cost-actions { margin-top: 9px; padding-top: 2px; }
+.openai-cost-action { display: inline-flex; align-items: center; gap: 3px; border-radius: 3px; padding: 4px 0; background: transparent; color: #b2bab2; font-size: 10px; text-decoration: none; }
+.openai-cost-link { margin-left: auto; color: var(--accent); }
+.openai-cost-action:hover { text-decoration: underline; }
+.openai-cost-action:focus-visible { outline: 1px solid var(--accent); outline-offset: 1px; }

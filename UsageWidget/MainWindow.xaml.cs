@@ -86,6 +86,8 @@ public partial class MainWindow : Window
         _daily = new(dataDirectory);
         _history = new(dataDirectory);
         _testMode = testMode;
+        if (!_testMode) _openAiAdminKey = ReadOpenAiAdminKey();
+        if (_openAiAdminKey is not null) _openAiCost = new("loading");
         _checkUpdatesOnStartup = checkUpdatesOnStartup ?? !testMode;
         _foregroundWindow = foregroundWindow ?? GetForegroundWindow;
         _codexFactory = codexFactory;
@@ -111,6 +113,7 @@ public partial class MainWindow : Window
             HwndSource.FromHwnd(new WindowInteropHelper(this).Handle)?.AddHook(WindowProc);
             RestorePosition();
             InitializePresence();
+            RefreshTrayPlacement();
         };
         SizeChanged += (_, _) => Surface.Clip = new RectangleGeometry(new Rect(0, 0, ActualWidth, ActualHeight), 22, 22);
         Loaded += async (_, _) => await InitializeAsync();
@@ -122,6 +125,7 @@ public partial class MainWindow : Window
                 foreach (var session in _sessions.Values.OfType<ClaudeSession>().Where(s => _dashboard.ProviderIds.Contains(s.Profile.Id)))
                     if (session.Account.Status == "connected") session.Usage = session.ReadSnapshot() with { Id = session.Profile.Id };
             Publish();
+            if (!_testMode) _ = RefreshOpenAiCostsAsync(automatic: true);
             if (!_testMode && _dashboard.ProviderIds.Length > 0 && !_busy && !AuthBusy && DateTimeOffset.UtcNow - _lastRefreshAttempt >= TimeSpan.FromSeconds(60)) await RefreshAsync();
         };
         Closing += (_, _) =>
@@ -140,7 +144,7 @@ public partial class MainWindow : Window
         PreviewKeyDown += (_, e) =>
         {
             if (e.Key == Key.Escape) { ToggleLogo(); e.Handled = true; }
-            if (e.Key == Key.F5) { _ = RefreshAsync(true); e.Handled = true; }
+            if (e.Key == Key.F5) { _ = RefreshAllUsageAsync(); e.Handled = true; }
         };
     }
 
@@ -233,9 +237,16 @@ public partial class MainWindow : Window
                         _startupUpdateCheckStarted = true;
                         _ = Dispatcher.BeginInvoke(async () => await _updates.CheckAsync(), DispatcherPriority.ApplicationIdle);
                     }
-                    if (!_testMode && _dashboard.ProviderIds.Length > 0) await RefreshAsync();
+                    if (!_testMode)
+                    {
+                        _ = RefreshOpenAiCostsAsync(automatic: true);
+                        if (_dashboard.ProviderIds.Length > 0) await RefreshAsync();
+                    }
                     break;
-                case "refresh": await RefreshAsync(true); break;
+                case "refresh": await RefreshAllUsageAsync(); break;
+                case "configureOpenAiCosts": await ConfigureOpenAiCostsAsync(); break;
+                case "openOpenAiUsage": OpenOpenAiCostLink(billing: false); break;
+                case "openOpenAiBilling": OpenOpenAiCostLink(billing: true); break;
                 case "setHistoryVisible":
                     _historyVisible = root.TryGetProperty("visible", out var historyVisible) && historyVisible.ValueKind == JsonValueKind.True;
                     Publish(); break;
@@ -291,6 +302,7 @@ public partial class MainWindow : Window
                 case "pin": ToggleCardPin(); break;
                 case "toggleLogoPin": ToggleLogoPin(); break;
                 case "toggleFullscreenHide": ToggleFullscreenHide(); break;
+                case "toggleTrayMode": ToggleTrayMode(); break;
                 case "logoMenu": if (_viewMode == WidgetViewMode.Logo) ShowLogoMenu(); break;
                 case "toggleMotion":
                     _animateTransitions = !_animateTransitions;
@@ -311,12 +323,13 @@ public partial class MainWindow : Window
                         ResizeTo(_viewMode == WidgetViewMode.Logo ? 48 : 304, TargetHeight());
                     }
                     break;
-                case "collapse": SetViewMode(WidgetViewMode.Logo); break;
+                case "collapse": FoldWidget(); break;
                 case "expand": SetViewMode(_viewMode == WidgetViewMode.Logo ? _lastCardView : WidgetViewMode.Expanded); break;
                 case "toggleLogo": ToggleLogo(); break;
                 case "toggleDetails": SetViewMode(_viewMode == WidgetViewMode.Expanded ? WidgetViewMode.Compact : WidgetViewMode.Expanded); break;
                 case "showFull": SetViewMode(WidgetViewMode.Expanded); break;
                 case "dock":
+                    if (_trayMode) break;
                     var corner = WidgetAnchorCorner.TopRight;
                     if (root.TryGetProperty("corner", out var requestedCorner))
                     {
@@ -554,12 +567,13 @@ public partial class MainWindow : Window
         var payload = JsonSerializer.Serialize(new
         {
             busy = _busy, pinned = _cardPinned, logoPinned = _logoPinned, hideLogoInFullscreen = _hideLogoInFullscreen,
+            trayMode = _trayMode,
             collapsed = _viewMode != WidgetViewMode.Expanded, viewMode = (int)_viewMode, viewRevision = _viewRevision,
             bridgeInstalled = Claude.Installed, notice = _notice, authBusy = AuthBusy, loginProvider = _loginProvider,
             animateTransitions = _animateTransitions, transitionPhase = _transitionPhase, transitionFrom = (int)_transitionFrom,
             logoRotation = _logoRotation, logoRotationStep = _logoRotationStep, anchorCorner = (int)_anchorCorner, lastCardView = (int)_lastCardView,
             measurementIntervalMinutes = _measurement.IntervalMinutes, measurementWindowMinutes = _measurement.WindowMinutes,
-            update = _updates.State,
+            update = _updates.State, openAiCost = OpenAiCostState,
             history = _historyVisible ? _history.Snapshot(_sessions.Keys) : null,
             maxCardHeight = MaximumCardHeight(), serviceCatalog = AiServices.Catalog,
             accounts = _sessions.Values.Select(session => session.Account with
@@ -629,10 +643,13 @@ public partial class MainWindow : Window
     }
     private double MaximumCardHeight()
     {
+        var scale = VisualTreeHelper.GetDpi(this).DpiScaleY;
+        if (_trayMode && _trayPlacement is { } tray)
+            return Math.Clamp(tray.Area.Height / scale - TrayGap * 2, 140, 880);
         var info = new MonitorInfo { Size = Marshal.SizeOf<MonitorInfo>() };
         var handle = new WindowInteropHelper(this).Handle;
         return GetMonitorInfo(MonitorFromWindow(handle, 2), ref info)
-            ? Math.Clamp((info.Work.Bottom - info.Work.Top) / VisualTreeHelper.GetDpi(this).DpiScaleY - 32, 140, 880) : 880;
+            ? Math.Clamp((info.Work.Bottom - info.Work.Top) / scale - 32, 140, 880) : 880;
     }
 
     internal void ShowError(string message)
@@ -658,6 +675,9 @@ public partial class MainWindow : Window
                 : state.Collapsed ? WidgetViewMode.Compact : WidgetViewMode.Expanded;
             _lastCardView = _viewMode != WidgetViewMode.Logo ? _viewMode
                 : state.LastCardView is >= 0 and <= 1 ? (WidgetViewMode)state.LastCardView.Value : WidgetViewMode.Compact;
+            _trayMode = state.StowWhenFolding;
+            ShowInTaskbar = !_trayMode;
+            if (_trayMode && _viewMode == WidgetViewMode.Logo) _viewMode = _lastCardView;
             if (_viewMode == WidgetViewMode.Logo) { Width = 48; Height = 48; }
             else if (_viewMode == WidgetViewMode.Compact) Height = 160;
             _cardPinned = state.Pinned;
@@ -666,13 +686,8 @@ public partial class MainWindow : Window
             _animateTransitions = state.AnimateTransitions ?? true;
             if (state.AnchorCorner is >= 0 and <= 3) _anchorCorner = (WidgetAnchorCorner)state.AnchorCorner.Value;
             _reducedMotion = !_animateTransitions;
-            var rect = new NativeRect { Left = state.Left, Top = state.Top, Right = state.Left + 304, Bottom = state.Top + 600 };
-            var info = new MonitorInfo { Size = Marshal.SizeOf<MonitorInfo>() };
-            if (!GetMonitorInfo(MonitorFromRect(ref rect, 2), ref info)) return;
-            var dpi = VisualTreeHelper.GetDpi(this);
-            var left = Math.Clamp(state.Left, info.Work.Left, Math.Max(info.Work.Left, info.Work.Right - (int)(Width * dpi.DpiScaleX)));
-            var top = Math.Clamp(state.Top, info.Work.Top, Math.Max(info.Work.Top, info.Work.Bottom - (int)(Height * dpi.DpiScaleY)));
-            SetWindowPos(new WindowInteropHelper(this).Handle, IntPtr.Zero, left, top, 0, 0, 0x15);
+            if (_trayMode) _floatingPosition = (state.Left, state.Top);
+            MoveToFloatingPosition(state.Left, state.Top, Width, Height);
             if (state.AnchorCorner is not (>= 0 and <= 3)) UpdateAnchorFromPosition();
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException) { WidgetStorage.Log("Window position restore failed", ex); }
@@ -715,12 +730,27 @@ public partial class MainWindow : Window
         try
         {
             if (GetWindowRect(new WindowInteropHelper(this).Handle, out var rect))
-                WidgetStorage.Write(Path.Combine(_dataDirectory, "window-state.json"), new SavedWindow(rect.Left, rect.Top, _cardPinned, _viewMode != WidgetViewMode.Expanded, (int)_viewMode, _animateTransitions, (int)_anchorCorner, (int)_lastCardView, _logoPinned, _hideLogoInFullscreen));
+            {
+                var floating = _floatingPosition ?? (rect.Left, rect.Top);
+                WidgetStorage.Write(Path.Combine(_dataDirectory, "window-state.json"), new SavedWindow(floating.Left, floating.Top, _cardPinned,
+                    _viewMode != WidgetViewMode.Expanded, (int)_viewMode, _animateTransitions, (int)_anchorCorner, (int)_lastCardView,
+                    _logoPinned, _hideLogoInFullscreen, _trayMode));
+            }
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { WidgetStorage.Log("Window position save failed", ex); }
     }
 
-    private void ToggleLogo() => SetViewMode(_viewMode == WidgetViewMode.Logo ? _lastCardView : WidgetViewMode.Logo);
+    private void ToggleLogo()
+    {
+        if (_viewMode == WidgetViewMode.Logo) SetViewMode(_lastCardView);
+        else FoldWidget();
+    }
+
+    private void FoldWidget()
+    {
+        if (_trayMode) StowInTray();
+        else SetViewMode(WidgetViewMode.Logo);
+    }
 
     private void SetViewMode(WidgetViewMode mode)
     {
@@ -767,18 +797,26 @@ public partial class MainWindow : Window
         StopResize();
         _resizeFromWidth = ActualWidth; _resizeFromHeight = ActualHeight;
         _resizeWidth = width; _resizeHeight = height;
-        _resizeAnchorRight = _anchorCorner is WidgetAnchorCorner.TopRight or WidgetAnchorCorner.BottomRight;
-        _resizeAnchorBottom = _anchorCorner is WidgetAnchorCorner.BottomLeft or WidgetAnchorCorner.BottomRight;
+        var corner = _trayPlacement?.Corner ?? _anchorCorner;
+        _resizeAnchorRight = corner is WidgetAnchorCorner.TopRight or WidgetAnchorCorner.BottomRight;
+        _resizeAnchorBottom = corner is WidgetAnchorCorner.BottomLeft or WidgetAnchorCorner.BottomRight;
         _resizeFromX = _resizeTargetX = _resizeAnchorRight ? previous.Right : previous.Left;
         _resizeFromY = _resizeTargetY = _resizeAnchorBottom ? previous.Bottom : previous.Top;
         var dpi = VisualTreeHelper.GetDpi(this);
         _resizeDpiX = dpi.DpiScaleX; _resizeDpiY = dpi.DpiScaleY;
         _lastResizeBounds = previous;
+        var targetWidth = (int)Math.Round(width * dpi.DpiScaleX);
+        var targetHeight = (int)Math.Round(height * dpi.DpiScaleY);
         var info = new MonitorInfo { Size = Marshal.SizeOf<MonitorInfo>() };
-        if (GetMonitorInfo(MonitorFromWindow(handle, 2), ref info))
+        if (_trayPlacement is { } tray)
         {
-            var targetWidth = (int)Math.Round(width * dpi.DpiScaleX);
-            var targetHeight = (int)Math.Round(height * dpi.DpiScaleY);
+            var point = tray.Position(targetWidth, targetHeight, (int)Math.Round(TrayGap * dpi.DpiScaleX),
+                (int)Math.Round(TrayGap * dpi.DpiScaleY));
+            _resizeTargetX = _resizeAnchorRight ? point.X + targetWidth : point.X;
+            _resizeTargetY = _resizeAnchorBottom ? point.Y + targetHeight : point.Y;
+        }
+        else if (GetMonitorInfo(MonitorFromWindow(handle, 2), ref info))
+        {
             _resizeTargetX = _resizeAnchorRight
                 ? Math.Clamp(_resizeFromX, info.Work.Left + targetWidth, Math.Max(info.Work.Left + targetWidth, info.Work.Right))
                 : Math.Clamp(_resizeFromX, info.Work.Left, Math.Max(info.Work.Left, info.Work.Right - targetWidth));
@@ -826,7 +864,7 @@ public partial class MainWindow : Window
             ApplyResize((1 - Math.Cos(Math.PI * progress)) / 2);
             if (_testMode) ResizeFrames.Add(new(_viewRevision, elapsed, Stopwatch.GetElapsedTime(workStart).TotalMilliseconds, ActualWidth, ActualHeight,
                 _browserSizeFrozen, Browser.ActualWidth, Browser.ActualHeight));
-            if (progress >= 1) { StopResize(); SavePosition(); CompleteViewTransition(); }
+            if (progress >= 1) { StopResize(); MoveAgainstTray(); SavePosition(); CompleteViewTransition(); }
         }
         finally { _applyingResize = false; }
     }
@@ -865,6 +903,13 @@ public partial class MainWindow : Window
 
     internal IntPtr WindowProc(IntPtr handle, int message, IntPtr wParam, IntPtr lParam, ref bool handled)
     {
+        if (_trayMode && message is 0x001A or 0x007E or 0x02E0) // WM_SETTINGCHANGE / WM_DISPLAYCHANGE / WM_DPICHANGED
+            Dispatcher.BeginInvoke(RefreshTrayPlacement, DispatcherPriority.Background);
+        if (_trayMode && message == 0x0112 && (wParam.ToInt64() & 0xFFF0) == 0xF010) // WM_SYSCOMMAND / SC_MOVE
+        {
+            handled = true;
+            return IntPtr.Zero;
+        }
         if (message == 0x0312 && wParam.ToInt32() == LocatorHotkeyId) // WM_HOTKEY
         {
             handled = true;
@@ -905,7 +950,8 @@ public partial class MainWindow : Window
         return IntPtr.Zero;
     }
 
-    private sealed record SavedWindow(int Left, int Top, bool Pinned, bool Collapsed, int? ViewMode = null, bool? AnimateTransitions = null, int? AnchorCorner = null, int? LastCardView = null, bool? LogoPinned = null, bool? HideLogoInFullscreen = null);
+    // Keep the former setting name so saved opt-ins carry forward to tray placement.
+    private sealed record SavedWindow(int Left, int Top, bool Pinned, bool Collapsed, int? ViewMode = null, bool? AnimateTransitions = null, int? AnchorCorner = null, int? LastCardView = null, bool? LogoPinned = null, bool? HideLogoInFullscreen = null, bool StowWhenFolding = false);
     internal sealed record ResizeFrameSample(int Revision, double ElapsedMs, double WorkMs, double Width, double Height,
         bool ViewportFrozen, double ViewportWidth, double ViewportHeight);
     [StructLayout(LayoutKind.Sequential)] internal struct NativeRect { public int Left, Top, Right, Bottom; }

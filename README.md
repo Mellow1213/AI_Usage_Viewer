@@ -2,7 +2,7 @@
 
 Codex와 Claude의 **구독 잔여량·초기화 시간·관측 소비량**을 확인하는 Windows x64 데스크톱 위젯입니다. 여러 계정을 한곳에서 보고, 필요할 때 별도 사용량 추이 화면으로 최근 소비를 살펴볼 수 있습니다.
 
-**[Windows 설치 파일 다운로드](https://github.com/Mellow1213/AI_Usage_Viewer/releases/latest/download/Mellow.AIUsageViewer-win-Setup.exe)** · [Portable ZIP](https://github.com/Mellow1213/AI_Usage_Viewer/releases/latest/download/Mellow.AIUsageViewer-win-Portable.zip) · [1.2.14 변경 사항](docs/releases/1.2.14.md) · [문제 보고](https://github.com/Mellow1213/AI_Usage_Viewer/issues)
+**[Windows 설치 파일 다운로드](https://github.com/Mellow1213/AI_Usage_Viewer/releases/latest/download/Mellow.AIUsageViewer-win-Setup.exe)** · [Portable ZIP](https://github.com/Mellow1213/AI_Usage_Viewer/releases/latest/download/Mellow.AIUsageViewer-win-Portable.zip) · [1.2.15 변경 사항](docs/releases/1.2.15.md) · [문제 보고](https://github.com/Mellow1213/AI_Usage_Viewer/issues)
 
 - [Windows 버전](#windows-버전)
 - [macOS 버전](#macos-버전)
@@ -95,6 +95,12 @@ WSL에만 설치한 Linux CLI는 이 앱의 탐색 대상이 아닙니다. [지�
 
 **이 계정으로 Claude Code 열기**에서 작업 폴더를 선택하면 같은 계정으로 CLI를 실행하고 공식 상태줄 데이터도 받습니다. CLI 창을 닫아도 앱의 자동 조회는 계속됩니다. 상태줄 설정은 연결 시 백업하고 해제 시 앱이 설치한 부분만 복원합니다. 이전 상태줄 명령의 출력을 보존하려면 Git Bash가 필요합니다.
 
+### OpenAI API 비용
+
+**OpenAI API 비용 → 키 설정**에 [조직 Admin API 키](https://platform.openai.com/settings/organization/admin-keys)를 저장하면 해당 조직 전체의 이번 달 API 사용액을 USD로 표시합니다. 키는 현재 Windows 사용자 범위에서 암호화해 저장하며 **키 관리**에서 교체하거나 삭제할 수 있습니다.
+
+월 지출 한도가 조회되면 **사용액 / 월 지출 한도**와 한도까지 남은 금액을 표시합니다. 한도가 설정되지 않았거나 조회가 실패하면 사용액만 표시합니다. 키가 없거나 조회 권한이 없으면 **OpenAI 사용량 보기**에서 공식 페이지를 열 수 있습니다. 월 집계는 UTC 기준이며, 앱 시작 시와 5분마다 또는 수동 새로고침 시 조회합니다. 선불 크레딧 잔액은 카드의 **결제 페이지**에서 확인할 수 있습니다.
+
 ## 사용량 추이
 
 **설정 → 사용량 측정 → 그래프 보기**를 눌러 엽니다. 그래프는 필요할 때만 여는 추가 분석 기능입니다. 메인 카드에는 접힌 그래프나 펼치기 항목을 두지 않으며, 상세·간략 카드에서는 잔여량과 기존 관측 사용량을 확인합니다. 비교 구간은 그래프 화면 안에서 선택합니다.
@@ -158,11 +164,12 @@ Claude는 주간 잔여량을 크게, 5시간 잔여량을 보조로 표시합�
 | 상단 `AI USAGE` 글자 영역 드래그 | 고정 상태에서도 위젯을 이동합니다. |
 | 핀 | 다른 창 위에 표시하거나 고정을 해제합니다. |
 | 보기 전환 | 자세히 ↔ 간략히 보기 |
-| 삼각형 로고·Escape | 로고만 보기 ↔ 이전 카드 모드. 그래프 탐색 중 Escape는 선택 해제에 사용합니다. |
+| 삼각형 로고·Escape | 플로팅 모드에서는 로고만 보기 ↔ 이전 카드 모드, 트레이 모드에서는 카드 수납. 그래프 탐색 중 Escape는 선택 해제에 사용합니다. |
 | 로고 드래그·클릭 | 로고 창을 이동하거나 이전 카드로 돌아갑니다. Enter·Space로도 복원합니다. |
-| 로고 우클릭·Shift+F10·트레이 우클릭 | 로고 고정·전체 화면 숨김·5분간 숨기기·복원 |
+| 로고 우클릭·Shift+F10·트레이 우클릭 | 수납과 복원. 트레이 모드에서는 간략·상세 보기로 직접 열 수 있으며, 플로팅 모드에서는 로고 고정·전체 화면 숨김·5분간 숨기기를 설정할 수 있습니다. |
+| 트레이 아이콘 클릭 | 트레이 모드에서는 Windows 알림 영역 쪽에 이전 보기를 열거나 수납합니다. 플로팅 모드에서는 수납 전 화면과 위치로 복원합니다. 수납 중에도 사용량을 갱신합니다. |
 | Ctrl+Alt+L·트레이의 로고 찾기 | 현재 위치에서 앞으로 표시하고 약 1.4초 동안 링으로 강조. 위치·보기·키보드 포커스와 기존 고정 설정 유지 |
-| 설정 → 화면 설정 | 전환 효과, 화면 모서리, 로고 고정·전체 화면 숨김 |
+| 설정 → 화면 설정 | 트레이 모드와 전환 효과. 플로팅 모드에서는 화면 모서리, 로고 고정·전체 화면 숨김도 설정할 수 있습니다. |
 | 설정 → 계정 관리 | AI 추가·로그인·별명·삭제 |
 | 설정 → 사용량 측정 → 그래프 보기 | 필요할 때 여는 최근 기간 분석 |
 | 설정 → 사용 기록 | 일별·시간별·주별 기록 |
@@ -231,6 +238,8 @@ UI만 살펴보려면 `WidgetUI`에서 `npm run dev` 후 표시된 로컬 URL에
 
 ## 변경 이력과 문서
 
+**1.2.15**에서 트레이 모드와 OpenAI API 비용 카드를 추가했습니다.
+
 **1.2.14**에서 로고만 표시된 상태의 마우스 오버 강조를 제거했습니다.
 
 **1.2.13**에서 로고 강조 테두리가 로고 외곽을 따라가는 둥근 사각형으로 바뀌었습니다.
@@ -247,7 +256,7 @@ UI만 살펴보려면 `WidgetUI`에서 `npm run dev` 후 표시된 로컬 URL에
 
 **1.2.7**: 별도 사용량 추이 화면, 현재 시각 기준 즉시 계산, 구간 상세·관측 공백 표시, Windows 전용 빌드·배포로 정리했습니다.
 
-- [1.2.14 릴리스 노트](docs/releases/1.2.14.md) · [1.2.13 릴리스 노트](docs/releases/1.2.13.md) · [1.2.12 릴리스 노트](docs/releases/1.2.12.md) · [1.2.11 릴리스 노트](docs/releases/1.2.11.md) · [1.2.10 릴리스 노트](docs/releases/1.2.10.md) · [1.2.9 릴리스 노트](docs/releases/1.2.9.md) · [전체 Releases](https://github.com/Mellow1213/AI_Usage_Viewer/releases)
+- [1.2.15 릴리스 노트](docs/releases/1.2.15.md) · [1.2.14 릴리스 노트](docs/releases/1.2.14.md) · [1.2.13 릴리스 노트](docs/releases/1.2.13.md) · [1.2.12 릴리스 노트](docs/releases/1.2.12.md) · [1.2.11 릴리스 노트](docs/releases/1.2.11.md) · [1.2.10 릴리스 노트](docs/releases/1.2.10.md) · [1.2.9 릴리스 노트](docs/releases/1.2.9.md) · [전체 Releases](https://github.com/Mellow1213/AI_Usage_Viewer/releases)
 - [Windows 개발 안내](UsageWidget/README.md) · [배포 가이드](docs/releasing.md)
 - [README 구성 점검표와 참고 저장소](docs/readme-checklist.md)
 - [성능 측정 기록](docs/performance.md) · [메모리 측정 기록](docs/memory.md)

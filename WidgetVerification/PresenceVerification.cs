@@ -55,8 +55,37 @@ internal static partial class Program
             "Card settings show independent logo and fullscreen preferences");
         await CaptureAsync("presence-settings.png");
         await AssertScriptAsync("document.querySelector('.menu').getBoundingClientRect().bottom < innerHeight", "Additional presence settings fit the native window");
-        await ScriptAsync("document.querySelector('[aria-label=\"설정 닫기\"]').click();window.chrome.webview.postMessage({action:'collapse'})");
+        await AssertScriptAsync("document.querySelector('[aria-label=\"트레이 모드\"]').getAttribute('aria-checked')==='false'",
+            "Existing settings default to the floating logo");
+        await ScriptAsync("document.querySelector('[aria-label=\"트레이 모드\"]').click();document.querySelector('[aria-label=\"설정 닫기\"]').click()");
+        await Task.Delay(200);
+        await AssertScriptAsync("document.querySelector('.logo-toggle').getAttribute('aria-label')==='트레이에 수납'",
+            "The card fold control reflects the selected tray option");
+        await ScriptAsync("document.querySelector('.logo-toggle').click()");
+        await WaitAsync(() => !_window.IsVisible, "Card stowed in the tray");
+        var recoveryTray = GetPresenceField<Forms.NotifyIcon>("_tray");
+        InvokePresence("UpdatePresence");
+        Check(!_window.IsVisible && _window.ViewMode == WidgetViewMode.Expanded && recoveryTray.Visible
+            && recoveryTray.Text.Contains("수납됨"), "Presence polling keeps the card stowed and the recovery icon available");
+        InvokePresence("RestoreFromTray");
+        Check(_window.IsVisible && _window.ViewMode == WidgetViewMode.Expanded && _window.Topmost && !_window.ShowInTaskbar,
+            "Restoring from the tray opens a topmost tray popover without a taskbar window button");
+        InvokePresence("PopulatePresenceMenu");
+        menu.Items.OfType<Forms.ToolStripMenuItem>().Single(item => item.Text == "간략히 보기").PerformClick();
+        await WaitAsync(() => _window.ViewMode == WidgetViewMode.Compact, "Tray menu opened the compact view");
+        await AssertScriptAsync("document.querySelector('.widget.tray-mode')!==null", "The compact view uses tray placement too");
+        InvokePresence("PopulatePresenceMenu");
+        menu.Items.OfType<Forms.ToolStripMenuItem>().Single(item => item.Text == "자세히 보기").PerformClick();
+        await WaitAsync(() => _window.ViewMode == WidgetViewMode.Expanded, "Tray menu opened the detailed view");
+        InvokePresence("ToggleTrayMode");
+        Check(!_window.Topmost && _window.ShowInTaskbar, "Returning to floating mode restores its saved pin policy");
+        await ScriptAsync("window.chrome.webview.postMessage({action:'collapse'})");
         await WaitAsync(() => _window.ViewMode == WidgetViewMode.Logo && _window.ActualWidth == 48, "Hide checks logo");
+        InvokePresence("PopulatePresenceMenu");
+        menu.Items.OfType<Forms.ToolStripMenuItem>().Single(item => item.Text == "트레이에 수납").PerformClick();
+        Check(!_window.IsVisible, "A floating logo can also be stowed from the presence menu");
+        InvokePresence("RestoreFromTray");
+        Check(_window.IsVisible && _window.ViewMode == WidgetViewMode.Logo, "Tray restore also preserves the floating logo view");
         menu.Show(Forms.Cursor.Position);
         menu.Items.OfType<Forms.ToolStripMenuItem>().Single(item => item.Text == "5분간 로고 숨기기").PerformClick();
         menu.Close();
@@ -91,6 +120,13 @@ internal static partial class Program
         await ScriptAsync("window.chrome.webview.postMessage({action:'expand'})");
         await WaitAsync(() => _window.ViewMode == WidgetViewMode.Expanded, "Restarted card");
         Check(!_window.Topmost, "Restart also retains the independent card pin preference");
+        InvokePresence("ToggleTrayMode");
+        _window.Close();
+        _window = new MainWindow(profile, testMode: true, claudeSettings: settings, foregroundWindow: () => _presenceTestForeground);
+        _window.Show();
+        await WaitAsync(() => _window.Ready, "Restarted tray mode");
+        Check(_window.IsVisible && !_window.ShowInTaskbar && GetPresenceField<TrayPlacement?>("_trayPlacement") is not null,
+            "Tray mode and anchoring survive restart");
         var tray = GetPresenceField<Forms.NotifyIcon>("_tray");
         InvokePresence("FindLogo");
         var locator = GetPresenceField<LogoLocatorWindow>("_logoLocator");

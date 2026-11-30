@@ -8,6 +8,7 @@ import { useProviderClock } from './useProviderClock.js';
 import { UsageHistory } from './UsageHistory.jsx';
 import { previewHistory } from './usageHistory.js';
 import { UsageTrends } from './UsageTrends.jsx';
+import { OpenAiCostCard } from './OpenAiCostCard.jsx';
 import { finishAddingAccount, restoreSettingsPath, settingsPages, visitSettingsPage } from './settingsNavigation.js';
 
 const native = window.aiUsageNative ?? window.chrome?.webview;
@@ -43,9 +44,17 @@ const cornerOptions = [
 const measurementLabel = minutes => measurementOptions.find(option => option.minutes === minutes)?.label
   ?? (minutes < 60 ? `${minutes}m` : `${Math.floor(minutes / 60)}h${minutes % 60 ? ` ${minutes % 60}m` : ''}`);
 // Browser preview is explicitly labelled; the desktop app never uses example values.
-const preview = new URLSearchParams(location.search).get('preview') === '1';
-const previewTrends = preview && new URLSearchParams(location.search).get('view') === 'trends';
-const previewState = { ...initial, busy: false, accounts: initial.accounts.map(account => ({ ...account, status: 'connected' })), providers: [
+const previewParams = new URLSearchParams(location.search);
+const preview = previewParams.get('preview') === '1';
+const previewTrends = preview && previewParams.get('view') === 'trends';
+const previewAppearance = preview && !native && previewParams.get('view') === 'appearance';
+const previewDocked = previewParams.get('tray') === '1';
+const previewMode = previewParams.get('view') === 'compact' ? 1 : 0;
+const previewApi = previewParams.get('api');
+const previewApiCost = previewApi === 'permission' ? { status: 'permissionRequired' }
+  : { status: 'ready', hasKey: true, spent: 3.42, limit: previewApi === 'usage' ? null : 20 };
+const previewState = { ...initial, busy: false, trayMode: previewDocked, viewMode: previewMode, lastCardView: previewMode,
+  openAiCost: previewApiCost, accounts: initial.accounts.map(account => ({ ...account, status: 'connected' })), providers: [
   { id: 'codex', status: 'ready', message: '계정 사용량', updatedAt: new Date().toISOString(), windows: [{ key: 'primary', label: '주간', usedPercent: 8, remainingPercent: 92, resetsAt: Date.now() / 1000 + 273000 }] },
   { id: 'claude', status: 'ready', message: 'Claude Code에서 수신', updatedAt: new Date().toISOString(), windows: [{ key: 'five_hour', label: '5시간', usedPercent: 36, remainingPercent: 64, resetsAt: Date.now() / 1000 + 8280 }, { key: 'seven_day', label: '주간', usedPercent: 62, remainingPercent: 38, resetsAt: Date.now() / 1000 + 180000 }] }
 ] };
@@ -389,7 +398,14 @@ function AppearanceSettings({ state, onAction }) {
         <span><strong>부드러운 화면 전환</strong><small>{menuBar ? '메뉴 창을 열고 닫을 때 적용' : '카드를 펼치고 접을 때 적용'}</small></span><span className="settings-switch" aria-hidden="true" />
       </button>
     </section>
-    {!menuBar && <section className="settings-section"><h3 className="settings-section-title">창 위치</h3>
+    {!menuBar && <section className="settings-section"><h3 className="settings-section-title">표시 방식</h3>
+      <button className="settings-switch-row" role="switch" aria-checked={!!state.trayMode}
+        aria-label="트레이 모드" onClick={() => onAction('toggleTrayMode')}>
+        <span><strong>트레이 모드</strong><small>간략·상세 보기를 알림 영역 옆에 표시합니다. 트레이 아이콘으로 열고 접습니다.</small></span>
+        <span className="settings-switch" aria-hidden="true" />
+      </button>
+    </section>}
+    {!menuBar && !state.trayMode && <section className="settings-section"><h3 className="settings-section-title">창 위치</h3>
       <button className="settings-switch-row" role="switch" aria-label="항상 위에 표시" aria-checked={!!state.pinned} onClick={() => onAction('pin')}>
         <span><strong>카드 항상 위에 표시</strong><small>카드와 로고의 고정은 각각 설정합니다.</small></span><span className="settings-switch" aria-hidden="true" />
       </button>
@@ -432,13 +448,16 @@ function SettingsPanel({ path, onBack, onClose, onNavigate, notice, children }) 
 
 function App() {
   const [state, setState] = useState(latest);
+  const [previewTrayStowed, setPreviewTrayStowed] = useState(false);
   const setTrendsVisible = useCallback(visible => { if (native) send('setTrendsVisible', { visible }); }, []);
   const setHistoryVisible = useCallback(visible => {
     if (native) send('setHistoryVisible', { visible });
     else setState(state => ({ ...state, history: visible ? (preview ? previewHistory() : { series: [] }) : null }));
   }, []);
   const menuBar = state.platform === 'macos';
-  const [settingsPath, setSettingsPath] = useState(() => restoreSettingsPath(restoredUI, previewTrends));
+  const trayMode = !menuBar && !!state.trayMode;
+  const previewTray = preview && !native && trayMode;
+  const [settingsPath, setSettingsPath] = useState(() => previewAppearance ? ['settings', 'appearance'] : restoreSettingsPath(restoredUI, previewTrends));
   const menu = settingsPath.length > 0;
   const menuPage = settingsPath.at(-1) ?? 'settings';
   const closeSettings = () => setSettingsPath([]);
@@ -504,6 +523,7 @@ function App() {
   }, []);
   useEffect(() => {
     const view = panel.current.querySelector(`[data-view="${mode}"]`);
+    if (!view) return;
     let reportedHeight = -1;
     const observer = new ResizeObserver(() => {
       const height = view.offsetHeight;
@@ -514,7 +534,7 @@ function App() {
     });
     observer.observe(view);
     return () => observer.disconnect();
-  }, [mode, revision, transitionReduce]);
+  }, [mode, revision, transitionReduce, previewTrayStowed]);
   useEffect(() => { if (mode === 2) setSettingsPath([]); }, [mode]);
   useEffect(() => {
     if (!pendingAccount.current) return;
@@ -538,11 +558,15 @@ function App() {
   }, [phase, revision, transitionReduce]);
   const action = (name, extra = {}) => {
     if (native) send(name, extra);
-    else if (name === 'toggleLogo') setState(s => { const current = s.viewMode ?? 0; const next = current === 2 ? s.lastCardView ?? 0 : 2; return { ...s, viewMode: next, lastCardView: current === 2 ? next : current, collapsed: next !== 0 }; });
+    else if (name === 'toggleLogo') {
+      if (previewTray && mode !== 2) setPreviewTrayStowed(true);
+      else setState(s => { const current = s.viewMode ?? 0; const next = current === 2 ? s.lastCardView ?? 0 : 2; return { ...s, viewMode: next, lastCardView: current === 2 ? next : current, collapsed: next !== 0 }; });
+    }
     else if (name === 'toggleDetails' || name === 'showFull') setState(s => { const next = name === 'showFull' ? 0 : s.viewMode === 0 ? 1 : 0; return { ...s, viewMode: next, lastCardView: next, collapsed: next !== 0 }; });
     else if (name === 'pin') setState(s => ({ ...s, pinned: !s.pinned }));
     else if (name === 'toggleLogoPin') setState(s => ({ ...s, logoPinned: s.logoPinned === false }));
     else if (name === 'toggleFullscreenHide') setState(s => ({ ...s, hideLogoInFullscreen: s.hideLogoInFullscreen === false }));
+    else if (name === 'toggleTrayMode') setState(s => ({ ...s, trayMode: !s.trayMode }));
     else if (name === 'dock') setState(s => ({ ...s, anchorCorner: extra.corner ?? 1 }));
     else if (name === 'toggleMotion') setState(s => ({ ...s, animateTransitions: s.animateTransitions === false }));
     else if (name === 'checkUpdates') setState(s => ({ ...s, update: { phase: 'upToDate', currentVersion: '1.1.0', message: '디자인 미리보기입니다. 실제 업데이트는 설치된 앱에서 확인해주세요.', canCheck: true } }));
@@ -594,17 +618,25 @@ function App() {
         providers: s.providers.map(item => item.id === id ? { ...item, defaultName: item.defaultName ?? item.name ?? defaultName, name: alias ?? (item.defaultName ?? defaultName) } : item) };
     });
   };
-  const refreshButton = <button className={`icon-button refresh ${state.busy ? 'rotating' : ''}`} aria-label="사용량 새로고침"
-    title={state.busy ? '사용량 업데이트 중' : menuBar ? '새로고침 · ⌘R 또는 F5' : '새로고침 · Codex 자동 갱신 60초'}
-    disabled={state.providers.length === 0 || state.busy || state.authBusy} onClick={() => action('refresh')}><RefreshCw size={menuBar ? 14 : 12} /></button>;
-  return <div className={`view-shell ${menuBar ? 'menu-bar-host' : ''} ${changing ? 'is-transitioning' : ''} ${logoMoving ? 'is-logo-moving' : ''}`} ref={panel}><AnimatePresence initial={false} mode="popLayout">
-  {mode === 2 ? <motion.div key="logo" data-view={mode} className="logo-shell" role="button" tabIndex={0}
+  const refreshing = state.busy || state.openAiCost?.refreshing;
+  const refreshButton = <button className={`icon-button refresh ${refreshing ? 'rotating' : ''}`} aria-label="사용량 새로고침"
+    title={refreshing ? '사용량 업데이트 중' : menuBar ? '새로고침 · ⌘R 또는 F5' : '새로고침 · F5'}
+    disabled={(state.providers.length === 0 && !state.openAiCost?.hasKey) || refreshing || state.authBusy} onClick={() => action('refresh')}><RefreshCw size={menuBar ? 14 : 12} /></button>;
+  const apiCostCard = state.openAiCost && <OpenAiCostCard key="openai-api-cost" snapshot={state.openAiCost} onAction={action} native={Boolean(native)} />;
+  const lastClaude = state.providers.findLastIndex(provider => serviceOf(provider) === 'claude');
+  const apiCostIndex = lastClaude < 0 ? state.providers.length - 1 : lastClaude;
+  const withApiCost = render => state.providers.flatMap((provider, index) => index === apiCostIndex && apiCostCard
+    ? [render(provider), apiCostCard] : [render(provider)]);
+  const foldLabel = menuBar ? '메뉴 막대로 닫기' : trayMode ? '트레이에 수납' : '로고만 표시';
+  const foldHint = menuBar ? '조회는 계속됩니다' : trayMode ? '트레이 아이콘으로 다시 열기' : '다시 누르면 이 화면으로 돌아오기';
+  return <div className={`view-shell ${menuBar ? 'menu-bar-host' : ''} ${previewTray ? 'preview-tray-dock' : ''} ${changing ? 'is-transitioning' : ''} ${logoMoving ? 'is-logo-moving' : ''}`} ref={panel}><AnimatePresence initial={false} mode="popLayout">
+  {!previewTrayStowed && (mode === 2 ? <motion.div key="logo" data-view={mode} className="logo-shell" role="button" tabIndex={0}
     aria-label={`${state.lastCardView === 1 ? '간략히' : '자세히'} 보기로 돌아가기`} onClick={() => action('toggleLogo')}
     onContextMenu={event => { event.preventDefault(); action('logoMenu'); }}
     onKeyDown={event => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); action('toggleLogo'); } else if (event.key === 'ContextMenu' || (event.shiftKey && event.key === 'F10')) { event.preventDefault(); action('logoMenu'); } }}
     initial={transitionReduce ? false : { opacity: 0 }} animate={{ opacity: changing ? 0 : 1 }} exit={{ opacity: 0, transition: { duration: transitionReduce ? 0 : .08 } }} transition={{ duration: transitionReduce ? 0 : .08 }}>
     <Triangle connected={allConnected} active={!logoMoving && (state.busy || state.authBusy)} rotation={logoRotation} />
-  </motion.div> : <motion.div key={`card-${mode}`} data-view={mode} className={`widget ${menu ? 'settings-open' : ''}`} style={{ '--card-max-height': `${(state.maxCardHeight ?? 880) - 2}px`, ...(native ? { width: 302 } : {}) }}
+  </motion.div> : <motion.div key={`card-${mode}`} data-view={mode} className={`widget ${menu ? 'settings-open' : ''} ${trayMode ? 'tray-mode' : ''}`} style={{ '--card-max-height': previewTray ? 'min(878px, calc(100vh - 70px))' : `${(state.maxCardHeight ?? 880) - 2}px`, ...(native ? { width: 302 } : {}) }}
     initial={transitionReduce ? false : { opacity: 0, y: 4 }} animate={{ opacity: changing ? 0 : 1, y: changing ? 4 : 0 }} exit={{ opacity: 0, transition: { duration: transitionReduce ? 0 : .08 } }}
     transition={{ duration: transitionReduce ? 0 : changing ? .08 : .13, ease: [.22, 1, .36, 1] }}>
     {menu ? <SettingsPanel path={settingsPath} onBack={() => setSettingsPath(path => path.slice(0, -1))} onClose={closeSettings} onNavigate={openSettingsPage} notice={state.notice}>
@@ -618,25 +650,27 @@ function App() {
         : <SettingsHome state={state} onNavigate={page => page === 'accounts' ? openAccounts() : openSettingsPage(page)} onQuit={() => action('close')} />}
     </SettingsPanel> : <>
     <header className="header">
-      <div className="drag-zone" title={menuBar ? "AI Usage" : "드래그해서 이동"}><button className="logo-toggle" aria-label={menuBar ? "메뉴 막대로 닫기" : "로고만 표시"} title={menuBar ? "메뉴 막대로 닫기 · 조회는 계속됩니다" : "로고만 표시 · 다시 누르면 이 화면으로 돌아오기"} onClick={() => { closeSettings(); action('toggleLogo'); }}><Triangle connected={allConnected} active={!logoMoving && (state.busy || state.authBusy)} rotation={logoRotation} /></button><div className="wordmark">AI<span>USAGE</span></div>{!menuBar && <Grip className="grip" size={13} />}</div>
+      <div className="drag-zone" title={menuBar || trayMode ? "AI Usage" : "드래그해서 이동"}><button className="logo-toggle" aria-label={foldLabel} title={`${foldLabel} · ${foldHint}`} onClick={() => { closeSettings(); action('toggleLogo'); }}><Triangle connected={allConnected} active={!logoMoving && (state.busy || state.authBusy)} rotation={logoRotation} /></button><div className="wordmark">AI<span>USAGE</span></div>{!menuBar && !trayMode && <Grip className="grip" size={13} />}</div>
       <div className="header-actions">
         {menuBar && refreshButton}
-        {!menuBar && <button className={`icon-button ${state.pinned ? 'selected' : ''}`} title={state.pinned ? '항상 위 고정 해제' : '항상 위에 고정'} aria-label="항상 위에 고정" aria-pressed={state.pinned} onClick={() => action('pin')}><Pin size={13} /></button>}
+        {!menuBar && !trayMode && <button className={`icon-button ${state.pinned ? 'selected' : ''}`} title={state.pinned ? '항상 위 고정 해제' : '항상 위에 고정'} aria-label="항상 위에 고정" aria-pressed={state.pinned} onClick={() => action('pin')}><Pin size={13} /></button>}
         <button className="icon-button" title="AI 계정 추가" aria-label="AI 추가" onClick={openPicker}><CirclePlus size={14} /></button>
         <button className="icon-button view-toggle" title={mode === 0 ? '간략히 보기' : '자세히 보기'} aria-label={mode === 0 ? '간략히 보기' : '자세히 보기'} aria-pressed={mode === 0} onClick={() => { closeSettings(); action('toggleDetails'); }}>{mode === 0 ? <Rows3 size={14} /> : <LayoutPanelTop size={14} />}</button>
         <button className={`icon-button settings-button ${state.update?.canDownload || state.update?.canApply ? 'has-update' : ''}`} title={state.update?.canApply ? '설정 · 업데이트 적용 대기' : state.update?.canDownload ? '설정 · 새 버전 있음' : '설정'} aria-label="설정" onClick={() => openSettingsPage('settings')}><Settings size={17} /></button>
       </div>
     </header>
-      {state.providers.length === 0 ? <EmptyDashboard onAdd={openPicker} /> : mode === 1 ? <motion.div key="compact" className="compact" data-count={state.providers.length} initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: reduce ? 0 : .14 }}>
-        {state.providers.map(p => <CompactProvider key={p.id} provider={p} account={state.accounts?.find(a => a.id === p.id)} intervalMinutes={state.measurementIntervalMinutes ?? 30} windowMinutes={state.measurementWindowMinutes ?? 30} onMeasurements={openMeasurements} />)}
+      {state.providers.length === 0 ? (apiCostCard ? <div className="cards">{apiCostCard}<EmptyDashboard onAdd={openPicker} /></div> : <EmptyDashboard onAdd={openPicker} />) : mode === 1 ? <motion.div key="compact" className="compact" data-count={state.providers.length} initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: reduce ? 0 : .14 }}>
+        {withApiCost(p => <CompactProvider key={p.id} provider={p} account={state.accounts?.find(a => a.id === p.id)} intervalMinutes={state.measurementIntervalMinutes ?? 30} windowMinutes={state.measurementWindowMinutes ?? 30} onMeasurements={openMeasurements} />)}
       </motion.div> : <motion.main key="expanded" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: reduce ? 0 : .14 }}>
-        <div className="cards">{state.providers.map(p => <ProviderCard key={p.id} provider={p} account={state.accounts?.find(a => a.id === p.id)} busy={state.busy} onConnect={() => openAccounts(p.id)} measurementInterval={state.measurementIntervalMinutes ?? 30} measurementWindow={state.measurementWindowMinutes ?? 30} onMeasurements={openMeasurements} services={state.serviceCatalog ?? catalog} />)}</div>
+        <div className="cards">{withApiCost(p => <ProviderCard key={p.id} provider={p} account={state.accounts?.find(a => a.id === p.id)} busy={state.busy} onConnect={() => openAccounts(p.id)} measurementInterval={state.measurementIntervalMinutes ?? 30} measurementWindow={state.measurementWindowMinutes ?? 30} onMeasurements={openMeasurements} services={state.serviceCatalog ?? catalog} />)}</div>
       </motion.main>}
-    {!menuBar && <footer><span className="footer-status"><span className={`pulse-dot ${state.busy || state.authBusy ? 'working' : ''}`} />{state.authBusy ? '로그인 완료 대기 중' : state.busy ? '사용량 업데이트 중' : state.pinned ? '항상 위에 고정됨' : '고정 해제됨'}</span>{refreshButton}</footer>}
+    {!menuBar && <footer><span className="footer-status"><span className={`pulse-dot ${refreshing || state.authBusy ? 'working' : ''}`} />{state.authBusy ? '로그인 완료 대기 중' : refreshing ? '사용량 업데이트 중' : trayMode ? '트레이 모드' : state.pinned ? '항상 위에 고정됨' : '고정 해제됨'}</span>{refreshButton}</footer>}
     </>}
     {preview && <div className="preview-label">디자인 미리보기 · 예시 데이터</div>}
-  </motion.div>}
+  </motion.div>)}
   </AnimatePresence>
+  {previewTray && <button className="preview-tray-restore" aria-expanded={!previewTrayStowed}
+    onClick={() => setPreviewTrayStowed(stowed => !stowed)}><Triangle connected={allConnected} />{previewTrayStowed ? '트레이 아이콘 · 위젯 다시 표시' : '트레이 아이콘 · 수납'}</button>}
   {logoMoving && <motion.div key={`transition-mark-${revision}`} className="transition-mark" aria-hidden="true"
     initial={{ opacity: 1, left: markFromLogo ? 9 : 17, top: markFromLogo ? 9 : 11, width: markFromLogo ? 28 : 26, height: markFromLogo ? 28 : 26 }}
     animate={{ opacity: 1, left: markAtLogo ? 9 : 17, top: markAtLogo ? 9 : 11, width: markAtLogo ? 28 : 26, height: markAtLogo ? 28 : 26 }}

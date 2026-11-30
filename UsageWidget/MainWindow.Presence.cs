@@ -12,6 +12,7 @@ public partial class MainWindow
     private readonly Func<IntPtr> _foregroundWindow;
     private bool _cardPinned = true, _logoPinned = true, _hideLogoInFullscreen = true;
     private bool _presenceHidden;
+    private bool _stowedInTray;
     private DateTimeOffset? _hiddenUntil;
     private IntPtr _fullscreenOverrideWindow;
     private IntPtr _lastFullscreenWindow;
@@ -31,7 +32,9 @@ public partial class MainWindow
         _tray = new Forms.NotifyIcon { Icon = _trayIcon, Text = "AI Usage · 클릭해서 표시", ContextMenuStrip = _presenceMenu, Visible = true };
         _tray.MouseClick += (_, e) =>
         {
-            if (e.Button == Forms.MouseButtons.Left) RestoreFromTray();
+            if (e.Button != Forms.MouseButtons.Left) return;
+            if (_trayMode && IsVisible) StowInTray();
+            else RestoreFromTray();
         };
         InitializeLogoLocator();
         _presenceTimer.Tick += (_, _) =>
@@ -48,7 +51,7 @@ public partial class MainWindow
     {
         var logo = _viewMode == WidgetViewMode.Logo;
         // Topmost is a placement policy; never activate the window to enforce it.
-        Topmost = IsLogoLocatorActive || (logo ? _logoPinned : _cardPinned);
+        Topmost = _trayMode || IsLogoLocatorActive || (logo ? _logoPinned : _cardPinned);
         var handle = new WindowInteropHelper(this).Handle;
         if (handle == IntPtr.Zero) return;
         var previous = GetWindowLongPtr(handle, -20).ToInt64(); // GWL_EXSTYLE
@@ -83,19 +86,39 @@ public partial class MainWindow
         UpdatePresence();
     }
 
+    private void StowInTray()
+    {
+        if (_closed || _tray?.Visible != true || _stowedInTray) return;
+        _stowedInTray = true;
+        _hiddenUntil = null;
+        StopLogoLocator();
+        _presenceMenu?.Close();
+        SetPresenceHidden(true);
+    }
+
     private void RestoreFromTray()
     {
         if (_closed) return;
+        _presenceMenu?.Close();
+        var wasStowed = _stowedInTray;
+        _stowedInTray = false;
         _hiddenUntil = null;
         // An explicit request can show the logo over this fullscreen app until focus changes.
         _fullscreenOverrideWindow = _lastFullscreenWindow != IntPtr.Zero ? _lastFullscreenWindow : _foregroundWindow();
+        RefreshTrayPlacement();
         UpdatePresence();
         if (!IsVisible) Show();
+        if (wasStowed) Publish(force: true);
     }
 
     private void UpdatePresence()
     {
         if (_closed || _presenceMenu?.Visible == true) return;
+        if (_stowedInTray)
+        {
+            SetPresenceHidden(true);
+            return;
+        }
         var foreground = _foregroundWindow();
         var transient = IsPresenceOrTrayWindow(foreground);
         if (_fullscreenOverrideWindow != foreground && !transient) _fullscreenOverrideWindow = IntPtr.Zero;
@@ -106,11 +129,21 @@ public partial class MainWindow
         var hide = !IsLogoLocatorActive && _viewMode == WidgetViewMode.Logo && _transitionPhase == "settled" && !IsResizing
             && (_hiddenUntil is not null || (_hideLogoInFullscreen && _fullscreenOverrideWindow != foreground
                 && fullscreen));
-        if (hide == _presenceHidden) return;
-        _presenceHidden = hide;
-        if (hide) Hide();
-        else Show(); // ShowActivated=False also applies to automatic restoration.
-        if (_tray is not null) _tray.Text = hide ? "AI Usage · 로고 숨김 · 클릭해서 표시" : "AI Usage · 클릭해서 표시";
+        SetPresenceHidden(hide);
+    }
+
+    private void SetPresenceHidden(bool hide)
+    {
+        if (hide != _presenceHidden)
+        {
+            _presenceHidden = hide;
+            if (hide) Hide();
+            else Show(); // ShowActivated=False also applies to automatic restoration.
+        }
+        var trayText = _stowedInTray ? "AI Usage · 트레이에 수납됨 · 클릭해서 표시"
+            : hide ? "AI Usage · 로고 숨김 · 클릭해서 표시"
+            : _trayMode ? "AI Usage · 클릭해서 수납" : "AI Usage · 클릭해서 표시";
+        if (_tray is not null && _tray.Text != trayText) _tray.Text = trayText;
     }
 
     private bool IsFullscreenOnWidgetMonitor(IntPtr foreground)
@@ -164,17 +197,26 @@ public partial class MainWindow
             _presenceMenu.Items.Add(item);
         }
         Add("다시 표시", RestoreFromTray);
+        Add("트레이에 수납", StowInTray, enabled: !_stowedInTray);
         var find = new Forms.ToolStripMenuItem("로고 찾기");
         find.ShortcutKeyDisplayString = _locatorHotkeyRegistered ? LocatorShortcut : "";
         find.Click += (_, _) => FindLogo();
         _presenceMenu.Items.Add(find);
         if (!_locatorHotkeyRegistered)
             Add($"{LocatorShortcut} · 단축키 등록 안 됨", () => { }, enabled: false);
-        Add("이전 카드로 펼치기", () => { _hiddenUntil = null; SetViewMode(_lastCardView); UpdatePresence(); });
-        _presenceMenu.Items.Add(new Forms.ToolStripSeparator());
-        Add("로고 항상 위에 표시", ToggleLogoPin, _logoPinned);
-        Add("전체 화면에서 로고 숨기기", ToggleFullscreenHide, _hideLogoInFullscreen);
-        Add("5분간 로고 숨기기", HideLogoTemporarily, enabled: _viewMode == WidgetViewMode.Logo);
+        if (_trayMode)
+        {
+            Add("간략히 보기", () => { SetViewMode(WidgetViewMode.Compact); RestoreFromTray(); });
+            Add("자세히 보기", () => { SetViewMode(WidgetViewMode.Expanded); RestoreFromTray(); });
+        }
+        else
+        {
+            Add("이전 카드로 펼치기", () => { SetViewMode(_lastCardView); RestoreFromTray(); });
+            _presenceMenu.Items.Add(new Forms.ToolStripSeparator());
+            Add("로고 항상 위에 표시", ToggleLogoPin, _logoPinned);
+            Add("전체 화면에서 로고 숨기기", ToggleFullscreenHide, _hideLogoInFullscreen);
+            Add("5분간 로고 숨기기", HideLogoTemporarily, enabled: !_stowedInTray && _viewMode == WidgetViewMode.Logo);
+        }
         _presenceMenu.Items.Add(new Forms.ToolStripSeparator());
         Add("위젯 종료", Close);
     }

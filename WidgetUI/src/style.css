@@ -295,3 +295,30 @@ footer { height: 34px; }
 .menu-bar-host { font-family: -apple-system, BlinkMacSystemFont, sans-serif; }
 .menu-bar-host .drag-zone, .menu-bar-host .drag-zone:active { cursor: default; }
 .menu-bar-host .widget:not(.settings-open) { padding-bottom: 12px; }
+
+.widget.tray-mode .drag-zone, .widget.tray-mode .drag-zone:active {
+  app-region: no-drag;
+  -webkit-app-region: no-drag;
+  cursor: default;
+}
+.preview-tray-dock {
+  position: fixed;
+  right: 12px;
+  bottom: 58px;
+  width: min(302px, calc(100vw - 24px));
+}
+.preview-tray-restore {
+  position: fixed;
+  right: 12px;
+  bottom: 12px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 12px;
+  border: 1px solid #485048;
+  border-radius: 9px;
+  background: #1b1e20;
+  color: #e0e8db;
+  font-size: 12px;
+}
+.preview-tray-restore .triangle { width: 20px; height: 20px; }
