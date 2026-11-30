@@ -2,7 +2,7 @@
 
 Codex와 Claude의 **구독 잔여량·초기화 시간·관측 소비량**을 확인하는 Windows x64 데스크톱 위젯입니다. 여러 계정을 한곳에서 보고, 필요할 때 별도 사용량 추이 화면으로 최근 소비를 살펴볼 수 있습니다.
 
-**[Windows 설치 파일 다운로드](https://github.com/Mellow1213/AI_Usage_Viewer/releases/latest/download/Mellow.AIUsageViewer-win-Setup.exe)** · [Portable ZIP](https://github.com/Mellow1213/AI_Usage_Viewer/releases/latest/download/Mellow.AIUsageViewer-win-Portable.zip) · [1.2.15 변경 사항](docs/releases/1.2.15.md) · [문제 보고](https://github.com/Mellow1213/AI_Usage_Viewer/issues)
+**[Windows 설치 파일 다운로드](https://github.com/Mellow1213/AI_Usage_Viewer/releases/latest/download/Mellow.AIUsageViewer-win-Setup.exe)** · [Portable ZIP](https://github.com/Mellow1213/AI_Usage_Viewer/releases/latest/download/Mellow.AIUsageViewer-win-Portable.zip) · [1.3.0 변경 사항](docs/releases/1.3.0.md) · [문제 보고](https://github.com/Mellow1213/AI_Usage_Viewer/issues)
 
 - [Windows 버전](#windows-버전)
 - [macOS 버전](#macos-버전)
@@ -238,6 +238,8 @@ UI만 살펴보려면 `WidgetUI`에서 `npm run dev` 후 표시된 로컬 URL에
 
 ## 변경 이력과 문서
 
+**1.3.0**에서 트레이 아이콘으로 수납·복원되는 애니메이션과 위젯 바깥 조작 시 자동 수납을 추가했습니다.
+
 **1.2.15**에서 트레이 모드와 OpenAI API 비용 카드를 추가했습니다.
 
 **1.2.14**에서 로고만 표시된 상태의 마우스 오버 강조를 제거했습니다.
@@ -256,7 +258,7 @@ UI만 살펴보려면 `WidgetUI`에서 `npm run dev` 후 표시된 로컬 URL에
 
 **1.2.7**: 별도 사용량 추이 화면, 현재 시각 기준 즉시 계산, 구간 상세·관측 공백 표시, Windows 전용 빌드·배포로 정리했습니다.
 
-- [1.2.15 릴리스 노트](docs/releases/1.2.15.md) · [1.2.14 릴리스 노트](docs/releases/1.2.14.md) · [1.2.13 릴리스 노트](docs/releases/1.2.13.md) · [1.2.12 릴리스 노트](docs/releases/1.2.12.md) · [1.2.11 릴리스 노트](docs/releases/1.2.11.md) · [1.2.10 릴리스 노트](docs/releases/1.2.10.md) · [1.2.9 릴리스 노트](docs/releases/1.2.9.md) · [전체 Releases](https://github.com/Mellow1213/AI_Usage_Viewer/releases)
+- [1.3.0 릴리스 노트](docs/releases/1.3.0.md) · [1.2.15 릴리스 노트](docs/releases/1.2.15.md) · [1.2.14 릴리스 노트](docs/releases/1.2.14.md) · [1.2.13 릴리스 노트](docs/releases/1.2.13.md) · [1.2.12 릴리스 노트](docs/releases/1.2.12.md) · [1.2.11 릴리스 노트](docs/releases/1.2.11.md) · [1.2.10 릴리스 노트](docs/releases/1.2.10.md) · [1.2.9 릴리스 노트](docs/releases/1.2.9.md) · [전체 Releases](https://github.com/Mellow1213/AI_Usage_Viewer/releases)
 - [Windows 개발 안내](UsageWidget/README.md) · [배포 가이드](docs/releasing.md)
 - [README 구성 점검표와 참고 저장소](docs/readme-checklist.md)
 - [성능 측정 기록](docs/performance.md) · [메모리 측정 기록](docs/memory.md)

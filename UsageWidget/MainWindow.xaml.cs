@@ -303,6 +303,7 @@ public partial class MainWindow : Window
                 case "toggleLogoPin": ToggleLogoPin(); break;
                 case "toggleFullscreenHide": ToggleFullscreenHide(); break;
                 case "toggleTrayMode": ToggleTrayMode(); break;
+                case "openWindowsTraySettings": OpenWindowsTraySettings(); break;
                 case "logoMenu": if (_viewMode == WidgetViewMode.Logo) ShowLogoMenu(); break;
                 case "toggleMotion":
                     _animateTransitions = !_animateTransitions;
@@ -755,6 +756,7 @@ public partial class MainWindow : Window
     private void SetViewMode(WidgetViewMode mode)
     {
         if (_closed || mode == _viewMode) return;
+        FinishTrayFold(hide: _stowedInTray);
         StopLogoLocator();
         StopResize();
         _transitionFrom = _viewMode;
@@ -788,8 +790,8 @@ public partial class MainWindow : Window
 
     private void ResizeTo(double width, double height)
     {
+        if (_closed || (_trayMode && (_stowedInTray || _trayFoldBounds is not null))) return;
         if (_applyingResize) { Dispatcher.BeginInvoke(() => ResizeTo(width, height), DispatcherPriority.Render); return; }
-        if (_closed) return;
         if (IsResizing && Math.Abs(_resizeWidth - width) < 1 && Math.Abs(_resizeHeight - height) < 1 && !_reducedMotion) return;
         if (!IsResizing && Math.Abs(ActualWidth - width) < 1 && Math.Abs(ActualHeight - height) < 1) { CompleteViewTransition(); return; }
         var handle = new WindowInteropHelper(this).Handle;
@@ -903,6 +905,7 @@ public partial class MainWindow : Window
 
     internal IntPtr WindowProc(IntPtr handle, int message, IntPtr wParam, IntPtr lParam, ref bool handled)
     {
+        if (message == 0x00FF) ReadTrayMouseInput(handle, lParam); // WM_INPUT continues to the default handler for cleanup.
         if (_trayMode && message is 0x001A or 0x007E or 0x02E0) // WM_SETTINGCHANGE / WM_DISPLAYCHANGE / WM_DPICHANGED
             Dispatcher.BeginInvoke(RefreshTrayPlacement, DispatcherPriority.Background);
         if (_trayMode && message == 0x0112 && (wParam.ToInt64() & 0xFFF0) == 0xF010) // WM_SYSCOMMAND / SC_MOVE

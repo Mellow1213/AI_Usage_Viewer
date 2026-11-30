@@ -32,8 +32,9 @@ public partial class MainWindow
         _tray = new Forms.NotifyIcon { Icon = _trayIcon, Text = "AI Usage · 클릭해서 표시", ContextMenuStrip = _presenceMenu, Visible = true };
         _tray.MouseClick += (_, e) =>
         {
+            if (GetCursorPos(out var point)) _trayIconPoint = new(point.X, point.Y);
             if (e.Button != Forms.MouseButtons.Left) return;
-            if (_trayMode && IsVisible) StowInTray();
+            if (_trayMode && !_stowedInTray && (IsVisible || _trayGenieOverlay is not null)) StowInTray();
             else RestoreFromTray();
         };
         InitializeLogoLocator();
@@ -90,10 +91,15 @@ public partial class MainWindow
     {
         if (_closed || _tray?.Visible != true || _stowedInTray) return;
         _stowedInTray = true;
+        StopWatchingTrayInput();
         _hiddenUntil = null;
         StopLogoLocator();
         _presenceMenu?.Close();
-        SetPresenceHidden(true);
+        if (!TryStartTrayFold(hide: true))
+        {
+            FinishTrayFold(hide: true);
+            SetPresenceHidden(true);
+        }
     }
 
     private void RestoreFromTray()
@@ -106,20 +112,28 @@ public partial class MainWindow
         // An explicit request can show the logo over this fullscreen app until focus changes.
         _fullscreenOverrideWindow = _lastFullscreenWindow != IntPtr.Zero ? _lastFullscreenWindow : _foregroundWindow();
         RefreshTrayPlacement();
+        if (wasStowed && !TryStartTrayFold(hide: false)) FinishTrayFold(hide: false);
         UpdatePresence();
-        if (!IsVisible) Show();
-        if (wasStowed) Publish(force: true);
+        if (!IsVisible && _trayGenieOverlay is null) Show();
+        if (!_watchingTrayInput) UpdateTrayDismissal(_foregroundWindow());
+        if (wasStowed)
+        {
+            if (_trayFoldBounds is null && _transitionPhase == "settled") ResizeTo(_viewMode == WidgetViewMode.Logo ? 48 : 304, TargetHeight());
+            Publish(force: true);
+        }
     }
 
     private void UpdatePresence()
     {
         if (_closed || _presenceMenu?.Visible == true) return;
+        var foreground = _foregroundWindow();
+        if (UpdateTrayDismissal(foreground)) return;
         if (_stowedInTray)
         {
-            SetPresenceHidden(true);
+            if (_trayFoldBounds is null) SetPresenceHidden(true);
             return;
         }
-        var foreground = _foregroundWindow();
+        if (_trayGenieOverlay is not null) return;
         var transient = IsPresenceOrTrayWindow(foreground);
         if (_fullscreenOverrideWindow != foreground && !transient) _fullscreenOverrideWindow = IntPtr.Zero;
         if (_hiddenUntil <= DateTimeOffset.UtcNow) _hiddenUntil = null;
@@ -168,10 +182,16 @@ public partial class MainWindow
     {
         if (window == IntPtr.Zero) return false;
         GetWindowThreadProcessId(window, out var process);
-        if (process == Environment.ProcessId) return true;
+        return process == Environment.ProcessId || IsTrayShellWindow(window);
+    }
+
+    private static bool IsTrayShellWindow(IntPtr window)
+    {
+        if (window == IntPtr.Zero) return false;
         var className = new System.Text.StringBuilder(256);
         GetClassName(window, className, className.Capacity);
-        return className.ToString() is "Shell_TrayWnd" or "Shell_SecondaryTrayWnd" or "NotifyIconOverflowWindow";
+        return className.ToString() is "Shell_TrayWnd" or "Shell_SecondaryTrayWnd"
+            or "NotifyIconOverflowWindow" or "TopLevelWindowForOverflowXamlIsland";
     }
 
     internal static bool CoversMonitor(NativeRect bounds, NativeRect monitor, bool hasCaption) => !hasCaption
@@ -206,8 +226,8 @@ public partial class MainWindow
             Add($"{LocatorShortcut} · 단축키 등록 안 됨", () => { }, enabled: false);
         if (_trayMode)
         {
-            Add("간략히 보기", () => { SetViewMode(WidgetViewMode.Compact); RestoreFromTray(); });
-            Add("자세히 보기", () => { SetViewMode(WidgetViewMode.Expanded); RestoreFromTray(); });
+            Add("간략히 보기", () => { RestoreFromTray(); SetViewMode(WidgetViewMode.Compact); });
+            Add("자세히 보기", () => { RestoreFromTray(); SetViewMode(WidgetViewMode.Expanded); });
         }
         else
         {
@@ -218,12 +238,15 @@ public partial class MainWindow
             Add("5분간 로고 숨기기", HideLogoTemporarily, enabled: !_stowedInTray && _viewMode == WidgetViewMode.Logo);
         }
         _presenceMenu.Items.Add(new Forms.ToolStripSeparator());
+        Add("작업 표시줄 아이콘 설정", OpenWindowsTraySettings);
         Add("위젯 종료", Close);
     }
 
     private void DisposePresence()
     {
         _presenceTimer.Stop();
+        StopWatchingTrayInput();
+        FinishTrayFold(hide: false);
         DisposeLogoLocator();
         if (_tray is not null) { _tray.Visible = false; _tray.Dispose(); }
         _presenceMenu?.Dispose();

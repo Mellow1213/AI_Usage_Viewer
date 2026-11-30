@@ -78,7 +78,7 @@ npm run dev
 
 `?preview=1`에서 OpenAI API 비용의 사용액·월 한도 예시를 볼 수 있습니다. `&api=usage`는 사용액만 표시하고 `&api=permission`은 권한 안내를 표시합니다. 미리보기에서는 키를 읽거나 OpenAI API를 호출하지 않습니다.
 
-`?preview=1&tray=1&view=compact`는 알림 영역 쪽에 붙은 간략 보기를, `?preview=1&tray=1`은 상세 보기를 엽니다. 보기 전환 버튼으로 같은 위치에서 크기가 바뀌는 모습을 비교하고, 오른쪽 아래의 트레이 아이콘 버튼으로 열거나 수납할 수 있습니다. `?preview=1&view=appearance`로 화면 설정을 바로 열 수 있습니다.
+`?preview=1&tray=1&view=compact`는 알림 영역 쪽에 붙은 간략 보기를, `?preview=1&tray=1`은 상세 보기를 엽니다. 오른쪽 아래 트레이 아이콘을 누르면 카드가 약 680ms 동안 아이콘 쪽으로 빨려 들어가거나 같은 경로로 펼쳐집니다. 카드 바깥을 클릭하거나 스크롤해도 수납됩니다. `?preview=1&view=appearance`로 화면 설정을 바로 열 수 있습니다.
 
 네이티브 앱은 빌드된 UI를 `https://widget.local/index.html`로 매핑하고 WebView2 메시지로 상태와 사용자 동작을 전달합니다. React UI 변경을 실행본에 반영하려면 저장소 루트에서 `build-dev-widget.ps1`로 개발판을 다시 빌드합니다. CI와 릴리스도 Windows x64만 대상으로 합니다.
 

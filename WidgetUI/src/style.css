@@ -271,6 +271,7 @@ footer { height: 34px; }
 .settings-switch-row[aria-checked="true"] .settings-switch { background: #8caa72; }
 .settings-switch-row[aria-checked="true"] .settings-switch::after { transform: translateX(12px); background: #111b0d; }
 .appearance-settings .dock-heading { margin-top: 15px; }
+.taskbar-icon-settings { margin-top: 8px; }
 .menu p.settings-help { margin-top: 14px; font-size: 9px; color: #87967b; }
 .account-box.managed-account { padding: 0; overflow: hidden; }
 .account-summary { display: grid; grid-template-columns: minmax(0, 1fr) auto 13px; align-items: center; gap: 7px; width: 100%; padding: 12px 10px; background: transparent; text-align: left; }
@@ -307,6 +308,7 @@ footer { height: 34px; }
   bottom: 58px;
   width: min(302px, calc(100vw - 24px));
 }
+.preview-tray-canvas { position: absolute; top: 0; left: 0; pointer-events: none; }
 .preview-tray-restore {
   position: fixed;
   right: 12px;

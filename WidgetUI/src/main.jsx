@@ -9,6 +9,7 @@ import { UsageHistory } from './UsageHistory.jsx';
 import { previewHistory } from './usageHistory.js';
 import { UsageTrends } from './UsageTrends.jsx';
 import { OpenAiCostCard } from './OpenAiCostCard.jsx';
+import { usePreviewTrayMotion } from './previewTrayMotion.js';
 import { finishAddingAccount, restoreSettingsPath, settingsPages, visitSettingsPage } from './settingsNavigation.js';
 
 const native = window.aiUsageNative ?? window.chrome?.webview;
@@ -401,9 +402,12 @@ function AppearanceSettings({ state, onAction }) {
     {!menuBar && <section className="settings-section"><h3 className="settings-section-title">표시 방식</h3>
       <button className="settings-switch-row" role="switch" aria-checked={!!state.trayMode}
         aria-label="트레이 모드" onClick={() => onAction('toggleTrayMode')}>
-        <span><strong>트레이 모드</strong><small>간략·상세 보기를 알림 영역 옆에 표시합니다. 트레이 아이콘으로 열고 접습니다.</small></span>
+        <span><strong>트레이 모드</strong><small>간략·상세 보기를 알림 영역 옆에서 열고, 바깥을 조작하면 자동으로 접습니다.</small></span>
         <span className="settings-switch" aria-hidden="true" />
       </button>
+      {native && <button className="account-secondary taskbar-icon-settings" onClick={() => onAction('openWindowsTraySettings')}>
+        작업 표시줄 아이콘 설정<ArrowUpRight size={12} aria-hidden="true" />
+      </button>}
     </section>}
     {!menuBar && !state.trayMode && <section className="settings-section"><h3 className="settings-section-title">창 위치</h3>
       <button className="settings-switch-row" role="switch" aria-label="항상 위에 표시" aria-checked={!!state.pinned} onClick={() => onAction('pin')}>
@@ -465,6 +469,20 @@ function App() {
   const pendingAccount = useRef(restoredUI?.pendingAccount ?? null);
   const reduce = useReducedMotion();
   const panel = useRef(null);
+  useEffect(() => {
+    if (!previewTray || previewTrayStowed) return;
+    const fold = () => setPreviewTrayStowed(true);
+    const foldOutside = event => { if (!panel.current?.contains(event.target)) fold(); };
+    document.addEventListener('pointerdown', foldOutside);
+    document.addEventListener('wheel', foldOutside, { passive: true });
+    window.addEventListener('blur', fold);
+    return () => {
+      document.removeEventListener('pointerdown', foldOutside);
+      document.removeEventListener('wheel', foldOutside);
+      window.removeEventListener('blur', fold);
+    };
+  }, [previewTray, previewTrayStowed]);
+  const previewMotion = usePreviewTrayMotion(previewTray, previewTrayStowed, reduce || state.animateTransitions === false, panel);
   const mode = state.viewMode ?? (state.collapsed ? 1 : 0);
   const revision = state.viewRevision ?? 0;
   const transitionReduce = native ? state.animateTransitions === false : reduce;
@@ -534,7 +552,7 @@ function App() {
     });
     observer.observe(view);
     return () => observer.disconnect();
-  }, [mode, revision, transitionReduce, previewTrayStowed]);
+  }, [mode, revision, transitionReduce]);
   useEffect(() => { if (mode === 2) setSettingsPath([]); }, [mode]);
   useEffect(() => {
     if (!pendingAccount.current) return;
@@ -627,18 +645,22 @@ function App() {
   const apiCostIndex = lastClaude < 0 ? state.providers.length - 1 : lastClaude;
   const withApiCost = render => state.providers.flatMap((provider, index) => index === apiCostIndex && apiCostCard
     ? [render(provider), apiCostCard] : [render(provider)]);
+  const previewFolding = previewTray && previewTrayStowed;
   const foldLabel = menuBar ? '메뉴 막대로 닫기' : trayMode ? '트레이에 수납' : '로고만 표시';
   const foldHint = menuBar ? '조회는 계속됩니다' : trayMode ? '트레이 아이콘으로 다시 열기' : '다시 누르면 이 화면으로 돌아오기';
   return <div className={`view-shell ${menuBar ? 'menu-bar-host' : ''} ${previewTray ? 'preview-tray-dock' : ''} ${changing ? 'is-transitioning' : ''} ${logoMoving ? 'is-logo-moving' : ''}`} ref={panel}><AnimatePresence initial={false} mode="popLayout">
-  {!previewTrayStowed && (mode === 2 ? <motion.div key="logo" data-view={mode} className="logo-shell" role="button" tabIndex={0}
+  {mode === 2 ? <motion.div key="logo" data-view={mode} className="logo-shell" role="button" tabIndex={0}
     aria-label={`${state.lastCardView === 1 ? '간략히' : '자세히'} 보기로 돌아가기`} onClick={() => action('toggleLogo')}
     onContextMenu={event => { event.preventDefault(); action('logoMenu'); }}
     onKeyDown={event => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); action('toggleLogo'); } else if (event.key === 'ContextMenu' || (event.shiftKey && event.key === 'F10')) { event.preventDefault(); action('logoMenu'); } }}
     initial={transitionReduce ? false : { opacity: 0 }} animate={{ opacity: changing ? 0 : 1 }} exit={{ opacity: 0, transition: { duration: transitionReduce ? 0 : .08 } }} transition={{ duration: transitionReduce ? 0 : .08 }}>
     <Triangle connected={allConnected} active={!logoMoving && (state.busy || state.authBusy)} rotation={logoRotation} />
-  </motion.div> : <motion.div key={`card-${mode}`} data-view={mode} className={`widget ${menu ? 'settings-open' : ''} ${trayMode ? 'tray-mode' : ''}`} style={{ '--card-max-height': previewTray ? 'min(878px, calc(100vh - 70px))' : `${(state.maxCardHeight ?? 880) - 2}px`, ...(native ? { width: 302 } : {}) }}
-    initial={transitionReduce ? false : { opacity: 0, y: 4 }} animate={{ opacity: changing ? 0 : 1, y: changing ? 4 : 0 }} exit={{ opacity: 0, transition: { duration: transitionReduce ? 0 : .08 } }}
-    transition={{ duration: transitionReduce ? 0 : changing ? .08 : .13, ease: [.22, 1, .36, 1] }}>
+  </motion.div> : <motion.div key={`card-${mode}`} data-view={mode} className={`widget ${menu ? 'settings-open' : ''} ${trayMode ? 'tray-mode' : ''}`} style={{ '--card-max-height': previewTray ? 'min(878px, calc(100vh - 70px))' : `${(state.maxCardHeight ?? 880) - 2}px`, ...(native ? { width: 302 } : {}), ...(previewTray ? { clipPath: previewMotion.clip, visibility: previewMotion.warping ? 'hidden' : undefined } : {}) }}
+    initial={transitionReduce ? false : { opacity: 0, y: 4 }}
+    animate={{ opacity: changing ? 0 : 1, y: changing ? 4 : 0 }}
+    exit={{ opacity: 0, transition: { duration: transitionReduce ? 0 : .08 } }}
+    transition={{ duration: transitionReduce ? 0 : changing ? .08 : .13, ease: [.22, 1, .36, 1] }}
+    inert={previewFolding || undefined}>
     {menu ? <SettingsPanel path={settingsPath} onBack={() => setSettingsPath(path => path.slice(0, -1))} onClose={closeSettings} onNavigate={openSettingsPage} notice={state.notice}>
       {menuPage === 'accounts' ? <Accounts state={state} onAdd={openPicker} onRemove={removeProvider} onRestore={restoreProvider} onRename={renameAccount} expandedId={expandedAccountId} onExpand={setExpandedAccountId} />
         : menuPage === 'providers' ? <ProviderPicker state={state} onAdd={addProvider} />
@@ -667,8 +689,9 @@ function App() {
     {!menuBar && <footer><span className="footer-status"><span className={`pulse-dot ${refreshing || state.authBusy ? 'working' : ''}`} />{state.authBusy ? '로그인 완료 대기 중' : refreshing ? '사용량 업데이트 중' : trayMode ? '트레이 모드' : state.pinned ? '항상 위에 고정됨' : '고정 해제됨'}</span>{refreshButton}</footer>}
     </>}
     {preview && <div className="preview-label">디자인 미리보기 · 예시 데이터</div>}
-  </motion.div>)}
+  </motion.div>}
   </AnimatePresence>
+  {previewTray && <canvas ref={previewMotion.canvas} className="preview-tray-canvas" hidden={!previewMotion.warping} aria-hidden="true" />}
   {previewTray && <button className="preview-tray-restore" aria-expanded={!previewTrayStowed}
     onClick={() => setPreviewTrayStowed(stowed => !stowed)}><Triangle connected={allConnected} />{previewTrayStowed ? '트레이 아이콘 · 위젯 다시 표시' : '트레이 아이콘 · 수납'}</button>}
   {logoMoving && <motion.div key={`transition-mark-${revision}`} className="transition-mark" aria-hidden="true"

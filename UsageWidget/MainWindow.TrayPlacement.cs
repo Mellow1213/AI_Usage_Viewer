@@ -14,6 +14,8 @@ public partial class MainWindow
 
     private void ToggleTrayMode()
     {
+        if (_stowedInTray) RestoreFromTray();
+        FinishTrayFold(hide: false);
         if (IsResizing)
         {
             StopResize();
@@ -35,6 +37,7 @@ public partial class MainWindow
                 MoveToFloatingPosition(floating.Left, floating.Top, ActualWidth, ActualHeight);
             _floatingPosition = null;
         }
+        UpdatePresence();
         SavePosition();
         Publish();
     }
@@ -51,7 +54,7 @@ public partial class MainWindow
         static Rectangle ToRectangle(NativeRect rect) => Rectangle.FromLTRB(rect.Left, rect.Top, rect.Right, rect.Bottom);
         _trayPlacement = TrayPlacement.FromTaskbar(ToRectangle(info.Monitor), ToRectangle(info.Work),
             hasTaskbar ? ToRectangle(appBar.Bounds) : Rectangle.Empty);
-        if (!IsResizing) MoveAgainstTray();
+        if (!IsResizing && _trayFoldBounds is null) MoveAgainstTray();
         Publish();
     }
 

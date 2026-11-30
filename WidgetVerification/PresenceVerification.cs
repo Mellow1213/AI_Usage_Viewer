@@ -62,12 +62,13 @@ internal static partial class Program
         await AssertScriptAsync("document.querySelector('.logo-toggle').getAttribute('aria-label')==='트레이에 수납'",
             "The card fold control reflects the selected tray option");
         await ScriptAsync("document.querySelector('.logo-toggle').click()");
-        await WaitAsync(() => !_window.IsVisible, "Card stowed in the tray");
         var recoveryTray = GetPresenceField<Forms.NotifyIcon>("_tray");
+        await WaitAsync(() => !_window.IsVisible && recoveryTray.Text.Contains("수납됨"), "Card finished stowing in the tray");
         InvokePresence("UpdatePresence");
         Check(!_window.IsVisible && _window.ViewMode == WidgetViewMode.Expanded && recoveryTray.Visible
             && recoveryTray.Text.Contains("수납됨"), "Presence polling keeps the card stowed and the recovery icon available");
         InvokePresence("RestoreFromTray");
+        await WaitAsync(() => _window.IsVisible, "Card finished restoring from the tray");
         Check(_window.IsVisible && _window.ViewMode == WidgetViewMode.Expanded && _window.Topmost && !_window.ShowInTaskbar,
             "Restoring from the tray opens a topmost tray popover without a taskbar window button");
         InvokePresence("PopulatePresenceMenu");
