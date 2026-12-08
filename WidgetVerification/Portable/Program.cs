@@ -4,6 +4,7 @@ using System.Text.Json;
 using UsageWidget;
 
 if (args.Contains("app-server")) { await Fixture(); return; }
+if (args.FirstOrDefault() == "antigravity-fixture") { await AntigravityChecks.RunFixtureAsync(args[1..]); return; }
 var root = Path.GetFullPath(args.FirstOrDefault() ?? Path.Combine(Path.GetTempPath(), "aiusage-process-" + Guid.NewGuid().ToString("N")));
 Directory.CreateDirectory(root);
 WidgetStorage.UseDataDirectory(root);
@@ -23,6 +24,7 @@ CodexClient Client(string name, string mode = "normal") => new(Path.Combine(root
 QuotaResetChecks.Run(Path.Combine(root, "quota-resets"), Check);
 UsageHistoryChecks.Run(Path.Combine(root, "usage-history"), Check);
 StorageIsolationChecks.Run(Path.Combine(root, "storage-isolation"), Check);
+await AntigravityChecks.RunAsync(Path.Combine(root, "antigravity"), Check);
 await OpenAiCostChecks.RunAsync(Check);
 TrayPlacementChecks.Run(Check);
 if (OperatingSystem.IsWindows()) TrayIconVisibilityChecks.Run(Check);

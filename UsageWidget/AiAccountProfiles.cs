@@ -3,17 +3,21 @@ using System.Text.Json;
 
 namespace UsageWidget;
 
-internal sealed record AiService(string Id, string Name, string Symbol, string Description, string LoginName);
+internal sealed record AiService(string Id, string Name, string Symbol, string Description, string LoginName, bool SystemOnly = false);
 internal static class AiServices
 {
     internal static readonly AiService[] Catalog =
-    [new("codex", "Codex", "⌘", "ChatGPT 구독 한도 · 자동 조회", "ChatGPT"), new("claude", "Claude", "✳", "Claude 구독 한도 · 자동 조회", "Claude Code")];
+    [
+        new("codex", "Codex", "⌘", "ChatGPT 구독 한도 · 자동 조회", "ChatGPT"),
+        new("claude", "Claude", "✳", "Claude 구독 한도 · 자동 조회", "Claude Code"),
+        new(AntigravitySession.Id, "Gemini", "✦", "Antigravity의 Gemini 5시간·주간 한도", "Antigravity", SystemOnly: true)
+    ];
 
     internal static string? ServiceOf(string? id)
     {
         if (id is null) return null;
         foreach (var service in Catalog)
-            if (id == service.Id || id.StartsWith(service.Id + "-", StringComparison.Ordinal)
+            if (id == service.Id || !service.SystemOnly && id.StartsWith(service.Id + "-", StringComparison.Ordinal)
                 && Guid.TryParseExact(id[(service.Id.Length + 1)..], "N", out _)) return service.Id;
         return null;
     }
@@ -51,7 +55,7 @@ internal sealed record AiAccountPreferences(AiAccountProfile[] Profiles)
                         Name = string.IsNullOrWhiteSpace(p.Name) ? AiServices.Name(p.Service) : p.Name[..Math.Min(p.Name.Length, 40)],
                         Nickname = AiAccountProfile.NormalizeNickname(p.Nickname),
                         // Only the original slot of each service may follow its one system CLI login.
-                        UseSystem = p.Id == p.Service && p.UseSystem
+                        UseSystem = p.Id == p.Service && (p.UseSystem || p.Enabled && p.Service == AntigravitySession.Id)
                     }).ToList();
                 EnsurePrimary(profiles, legacy);
                 return new(profiles.ToArray());
@@ -70,12 +74,14 @@ internal sealed record AiAccountPreferences(AiAccountProfile[] Profiles)
     {
         foreach (var service in AiServices.Catalog)
             if (!profiles.Any(p => p.Id == service.Id)) profiles.Add(new(service.Id, service.Id, service.Name,
-                service.Id == "codex" ? legacy.CodexEnabled : legacy.ClaudeEnabled,
-                service.Id == "codex" ? legacy.UseSystemCodex : legacy.UseSystemClaude));
+                Enabled: service.Id == "codex" && legacy.CodexEnabled || service.Id == "claude" && legacy.ClaudeEnabled,
+                UseSystem: service.Id == "codex" && legacy.UseSystemCodex || service.Id == "claude" && legacy.UseSystemClaude));
     }
 
     internal AiAccountPreferences Add(string service, out AiAccountProfile profile)
     {
+        if (AiServices.Catalog.Any(item => item.Id == service && item.SystemOnly))
+            throw new InvalidOperationException("The service follows a single system CLI account.");
         var name = AiServices.Name(service);
         var number = 2;
         while (Profiles.Any(p => p.Service == service && p.Name == $"{name} {number}")) number++;

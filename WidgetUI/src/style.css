@@ -197,8 +197,16 @@ footer { height: 34px; }
 .cards, .compact { max-height: calc(var(--card-max-height, 878px) - 104px); overflow-y: auto; scrollbar-width: thin; scrollbar-color: #576254 transparent; }
 .cards > .provider { flex-shrink: 0; }
 .compact { row-gap: 18px; }
-.compact:not(:has(.claude)) > .codex { grid-template-rows: 15px 32px 14px auto; }
-.compact:not(:has(.claude)) .compact-subquota-slot { display: none; }
+.compact:not(:has(.compact-subquota)) > .codex { grid-template-rows: 15px 32px 14px auto; }
+.compact:not(:has(.compact-subquota)) .compact-subquota-slot { display: none; }
+.antigravity { --gemini-accent: #8ab4f8; }
+.provider.antigravity { --accent: var(--gemini-accent); --accent-rgb: 138, 180, 248; }
+.account-box.antigravity { --account-accent: var(--gemini-accent); }
+.catalog-option.antigravity { --catalog-accent: var(--gemini-accent); }
+.compact .antigravity strong, .compact .antigravity .compact-subvalue { color: var(--gemini-accent); }
+.compact .antigravity .compact-label, .compact .antigravity .compact-subquota { color: #9fb7db; }
+.compact .antigravity .compact-reset { color: #8c9db7; }
+.compact .antigravity .compact-subquota { border-bottom-color: #8ab4f82a; }
 .account-add { display: flex; align-items: center; gap: 6px; width: 100%; padding: 9px 10px; background: #c4e8a10a; border: 1px solid #c4e8a125; border-radius: 8px; font-size: 10px; color: #c4e8a1; text-align: left; }
 .account-restore { margin-top: 8px; }
 .account-nickname { margin: 8px 0 12px; }

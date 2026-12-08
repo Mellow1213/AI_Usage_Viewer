@@ -221,7 +221,7 @@ internal static partial class Program
         await CaptureAsync("empty-dashboard.png");
         await ScriptAsync("document.querySelector('[aria-label=\"첫 AI 추가\"]').click()");
         await Task.Delay(400);
-        await AssertScriptAsync("document.querySelectorAll('.catalog-option').length === 2 && document.querySelector('.menu').getBoundingClientRect().bottom <= innerHeight", "AI picker presents supported providers and fits the empty native window");
+        await AssertScriptAsync("document.querySelectorAll('.catalog-option').length === 3 && document.querySelector('[aria-label=\"Gemini 추가\"]') && document.querySelector('.menu').getBoundingClientRect().bottom <= innerHeight", "AI picker presents supported providers and fits the empty native window");
         await CaptureAsync("provider-picker.png");
         await ScriptAsync("document.querySelector('[aria-label=\"Codex 추가\"]').click()");
         await Task.Delay(250);
@@ -529,7 +529,8 @@ internal static partial class Program
         var directory = Path.Combine(_output, "multi-ai-" + Guid.NewGuid().ToString("N"));
         var legacy = new ConnectionPreferences(CodexEnabled: true, ClaudeEnabled: true);
         var registry = AiAccountPreferences.Read(directory, legacy);
-        Check(registry.Profiles.Select(p => p.Service).SequenceEqual(new[] { "codex", "claude" }) && registry.Profiles.All(p => p.Enabled),
+        Check(registry.Profiles.Where(p => p.Enabled).Select(p => p.Service).SequenceEqual(new[] { "codex", "claude" })
+              && registry.Profiles.Single(p => p.Service == AntigravitySession.Id) is { Enabled: false, UseSystem: false },
             "Common account registry migrates both existing services and their connection settings");
         registry = registry.Add("codex", out var extraCodex);
         registry = registry.Update(extraCodex with { Enabled = true });

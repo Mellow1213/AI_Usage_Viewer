@@ -12,7 +12,7 @@ internal interface IAccountSession : IDisposable
     void RestartClient();
     void ReleaseIdleResources();
     void PrepareSourceChange();
-    Task<AccountConnection> ReadAccountAsync(CancellationToken token);
+    Task<AccountConnection> ReadAccountAsync(CancellationToken token, bool force = false);
     Task<ProviderUsage> ReadUsageAsync(bool force, bool skipQueries, CancellationToken token);
     Task LoginAsync(Action<string> openLogin, CancellationToken token);
     Task CancelLoginAsync(CancellationToken token);
@@ -39,7 +39,7 @@ internal sealed class CodexSession : IAccountSession
     public void RestartClient() { _client.Dispose(); _client = CreateClient(); }
     public void ReleaseIdleResources() => _client.ReleaseIdleResources();
     public void PrepareSourceChange() { }
-    public Task<AccountConnection> ReadAccountAsync(CancellationToken token) => _client.ReadAccountAsync(token);
+    public Task<AccountConnection> ReadAccountAsync(CancellationToken token, bool force = false) => _client.ReadAccountAsync(token);
     public Task<ProviderUsage> ReadUsageAsync(bool force, bool skipQueries, CancellationToken token) => _client.ReadAsync(token);
     public async Task LoginAsync(Action<string> openLogin, CancellationToken token)
     {
@@ -103,7 +103,7 @@ internal sealed class ClaudeSession : IAccountSession
         if (!File.Exists(identityFile) || !string.Equals(previous, email, StringComparison.OrdinalIgnoreCase)) ClearSnapshot();
         WidgetStorage.Write(identityFile, new { email });
     }
-    public async Task<AccountConnection> ReadAccountAsync(CancellationToken token)
+    public async Task<AccountConnection> ReadAccountAsync(CancellationToken token, bool force = false)
     {
         var account = await Client.ReadAccountAsync(token);
         if (account.Status == "connected") BindSnapshot(account.Email);

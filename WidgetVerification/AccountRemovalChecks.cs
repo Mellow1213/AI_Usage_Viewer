@@ -5,7 +5,7 @@ internal static class AccountRemovalChecks
 {
     internal static void Run(string output, Action<bool, string> check)
     {
-        foreach (var service in AiServices.Catalog)
+        foreach (var service in AiServices.Catalog.Where(service => !service.SystemOnly))
         {
             var directory = Path.Combine(output, service.Id + "-" + Guid.NewGuid().ToString("N"));
             var legacy = new ConnectionPreferences(true, true, true, true);

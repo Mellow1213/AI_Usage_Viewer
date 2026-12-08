@@ -277,7 +277,7 @@ public partial class MainWindow : Window
                     if (root.TryGetProperty("provider", out var added) && added.ValueKind == JsonValueKind.String)
                     {
                         var id = added.GetString()!;
-                        if (AiServices.Catalog.Any(service => service.Id == id) && (_dashboard.ProviderIds.Contains(id)
+                        if (AiServices.Catalog.Any(service => service.Id == id && !service.SystemOnly) && (_dashboard.ProviderIds.Contains(id)
                             || _accountProfiles.Profiles.Any(profile => profile.Service == id && (profile.Enabled || profile.Id != id)))) await AddAccountAsync(id);
                         else await ShowProviderAsync(id);
                     }
@@ -392,7 +392,7 @@ public partial class MainWindow : Window
         }
     }
 
-    internal async Task RefreshAsync(bool forceClaude = false)
+    internal async Task RefreshAsync(bool force = false)
     {
         if (_busy || _closed || AuthBusy) return;
         var sessions = _sessions.Values.Where(session => _dashboard.ProviderIds.Contains(session.Profile.Id)).ToArray();
@@ -406,7 +406,7 @@ public partial class MainWindow : Window
                 .Select(async session =>
                 {
                     await readers.WaitAsync(_lifetime.Token);
-                    try { await RefreshAccountAsync(session, forceClaude); }
+                    try { await RefreshAccountAsync(session, force); }
                     finally { readers.Release(); }
                 }).ToArray();
             await Task.WhenAll(tasks);
@@ -421,14 +421,15 @@ public partial class MainWindow : Window
         if (!session.Profile.Enabled) { session.Usage = NotConnected(id); return; }
         try
         {
-            var account = (await session.ReadAccountAsync(_lifetime.Token)) with { Id = id };
+            var account = (await session.ReadAccountAsync(_lifetime.Token, force)) with { Id = id };
             if (account.Status == "connected" && (session.Usage.Status == "connecting"
                 || !string.Equals(account.Email, session.Account.Email, StringComparison.OrdinalIgnoreCase)))
                 session.Usage = new(id, "loading", "사용량을 조회하고 있습니다.", []);
             session.Account = account;
             session.Usage = account.Status == "connected"
                 ? (await session.ReadUsageAsync(force, _testMode && _claudeFactory is null && session is ClaudeSession, _lifetime.Token)) with { Id = id }
-                : NotConnected(id);
+                : session is AntigravitySession && account.Message is { } message
+                    ? new(id, account.Status, message, []) : NotConnected(id);
         }
         catch (OperationCanceledException) when (_closed) { throw; }
         catch (Exception ex)
@@ -452,6 +453,7 @@ public partial class MainWindow : Window
     {
         "codex" => new CodexSession(_dataDirectory, profile, _codexFactory),
         "claude" => new ClaudeSession(_dataDirectory, profile, profile.Id == "claude" ? _claudeSettingsOverride : null, _claudeFactory),
+        AntigravitySession.Id => new AntigravitySession(profile, _testMode),
         _ => throw new InvalidOperationException("Unsupported AI service.")
     };
 
@@ -481,8 +483,12 @@ public partial class MainWindow : Window
         _notice = profile.Nickname is null ? "기본 계정 이름으로 표시합니다." : "별명을 저장했습니다.";
         Publish();
     }
-    private ProviderUsage NotConnected(string id) => new(id, "disconnected",
-        AiServices.ServiceOf(id) == "codex" ? "ChatGPT 계정으로 로그인해주세요." : "Claude Code 계정으로 로그인해주세요.", []);
+    private static ProviderUsage NotConnected(string id) => new(id, "disconnected", AiServices.ServiceOf(id) switch
+    {
+        "codex" => "ChatGPT 계정으로 로그인해주세요.",
+        AntigravitySession.Id => AntigravitySession.SetupMessage,
+        _ => "Claude Code 계정으로 로그인해주세요."
+    }, []);
 
     internal async Task SelectExistingAsync(string id)
     {
@@ -496,13 +502,14 @@ public partial class MainWindow : Window
         await RefreshAsync(true);
         if (session is ClaudeSession claude && session.Account.Status == "connected")
         { claude.Bridge.Install(); session.Usage = claude.ReadSnapshot() with { Id = id }; }
-        _notice = "기존 CLI 계정 사용을 선택했습니다. CLI 계정이 바뀌면 해당 카드도 따라갑니다.";
+        _notice = session is AntigravitySession && session.Account.Status != "connected" ? session.Account.Message
+            : "기존 CLI 계정 사용을 선택했습니다. CLI 계정이 바뀌면 해당 카드도 따라갑니다.";
         Publish();
     }
 
     private async Task LoginAsync(string id)
     {
-        if (_busy || AuthBusy || _closed || !_sessions.TryGetValue(id, out var session)) return;
+        if (_busy || AuthBusy || _closed || !_sessions.TryGetValue(id, out var session) || session is AntigravitySession) return;
         _loginProvider = id;
         _loginCancellation = CancellationTokenSource.CreateLinkedTokenSource(_lifetime.Token);
         var token = _loginCancellation.Token;
@@ -547,7 +554,7 @@ public partial class MainWindow : Window
         {
             await session.LogoutAsync(_lifetime.Token);
             UpdateProfile(session, false, false); session.RestartClient();
-            session.Account = new(id, "widget", "disconnected"); session.Usage = NotConnected(id);
+            session.Account = new(id, session is AntigravitySession ? "system" : "widget", "disconnected"); session.Usage = NotConnected(id);
             SaveConnections(); _notice = $"{session.Profile.DisplayName} 연결을 해제했습니다. 다른 계정의 로그인은 유지됩니다.";
         }
         finally { _busy = false; if (!_closed) Publish(); }
@@ -556,7 +563,7 @@ public partial class MainWindow : Window
     private void Publish(bool force = false)
     {
         if (!_ready || _closed || WebView is null) return;
-        string? Identity(AccountConnection account, ProviderUsage usage) => _testMode ? "verification"
+        string? Identity(AccountConnection account, ProviderUsage usage) => usage.Service == AntigravitySession.Id ? null : _testMode ? "verification"
             : account.Status == "connected" && account.Email is not null
                 ? $"{account.Source}:{account.Email.ToLowerInvariant()}:{usage.Plan ?? account.Plan}" : null;
         var now = DateTimeOffset.UtcNow;
@@ -612,7 +619,7 @@ public partial class MainWindow : Window
     internal Task<string?> AddCodexAccountAsync() => AddAccountAsync("codex");
     internal async Task<string?> AddAccountAsync(string service)
     {
-        if (_busy || AuthBusy || _closed || !AiServices.Catalog.Any(item => item.Id == service)) return null;
+        if (_busy || AuthBusy || _closed || !AiServices.Catalog.Any(item => item.Id == service && !item.SystemOnly)) return null;
         var updated = _accountProfiles.Add(service, out var profile);
         WidgetStorage.Write(Path.Combine(_dataDirectory, "account-profiles.json"), updated);
         _accountProfiles = updated; _sessions.Add(profile.Id, CreateSession(profile)); SaveConnections();

@@ -1,8 +1,8 @@
 # AI Usage Viewer
 
-Codex와 Claude의 **구독 잔여량·초기화 시간·관측 소비량**을 확인하는 Windows x64 데스크톱 위젯입니다. 여러 계정을 한곳에서 보고, 필요할 때 별도 사용량 추이 화면으로 최근 소비를 살펴볼 수 있습니다.
+Codex, Claude, Gemini의 **잔여량과 초기화 시간**을 확인하는 Windows x64 데스크톱 위젯입니다. 여러 계정을 한곳에서 보고 Codex와 Claude의 관측 소비량과 사용량 추이도 살펴볼 수 있습니다.
 
-**[Windows 설치 파일 다운로드](https://github.com/Mellow1213/AI_Usage_Viewer/releases/latest/download/Mellow.AIUsageViewer-win-Setup.exe)** · [Portable ZIP](https://github.com/Mellow1213/AI_Usage_Viewer/releases/latest/download/Mellow.AIUsageViewer-win-Portable.zip) · [1.3.1 변경 사항](docs/releases/1.3.1.md) · [문제 보고](https://github.com/Mellow1213/AI_Usage_Viewer/issues)
+**[Windows 설치 파일 다운로드](https://github.com/Mellow1213/AI_Usage_Viewer/releases/latest/download/Mellow.AIUsageViewer-win-Setup.exe)** · [Portable ZIP](https://github.com/Mellow1213/AI_Usage_Viewer/releases/latest/download/Mellow.AIUsageViewer-win-Portable.zip) · [1.3.2 변경 사항](docs/releases/1.3.2.md) · [문제 보고](https://github.com/Mellow1213/AI_Usage_Viewer/issues)
 
 - [Windows 버전](#windows-버전)
 - [macOS 버전](#macos-버전)
@@ -45,6 +45,7 @@ Codex와 Claude의 **구독 잔여량·초기화 시간·관측 소비량**을 �
 | 화면 엔진 | [Microsoft Edge WebView2 Runtime](https://developer.microsoft.com/en-us/microsoft-edge/webview2/). 없다면 Evergreen Runtime을 설치합니다. |
 | Codex | Windows용 공식 Codex CLI와 ChatGPT 구독 계정 |
 | Claude | Windows용 공식 Claude Code CLI와 Claude 구독 계정. 앱은 `claude.exe`를 탐색합니다. |
+| Gemini | Windows용 Antigravity CLI 1.5.22 이상과 CLI에 로그인한 Google 계정 |
 | 네트워크 | 공식 CLI 로그인·한도 조회와 GitHub 업데이트 확인에 필요합니다. |
 
 연결할 서비스의 CLI만 설치하면 됩니다. **앱 배포본에는 .NET 런타임이 포함됩니다.** 앱 실행에 .NET SDK나 UI 빌드용 Node.js는 필요하지 않습니다. CLI를 npm으로 설치했다면 해당 CLI의 Node.js 요구 사항은 별도입니다.
@@ -55,7 +56,7 @@ WSL에만 설치한 Linux CLI는 이 앱의 탐색 대상이 아닙니다. [지�
 
 1. 위의 **Windows 설치 파일**을 내려받아 설치합니다.
 2. Windows 시작 메뉴에서 **AI Usage Viewer**를 실행합니다.
-3. **AI 선택하기** 또는 상단 **+**에서 Codex·Claude를 추가합니다.
+3. **AI 선택하기** 또는 상단 **+**에서 Codex, Claude 또는 Gemini를 추가합니다.
 4. [계정을 연결](#첫-계정-연결)하고 사용량을 확인합니다.
 
 | 다운로드 파일 | 용도 |
@@ -94,6 +95,12 @@ WSL에만 설치한 Linux CLI는 이 앱의 탐색 대상이 아닙니다. [지�
 앱은 공식 CLI의 인증·사용량 조회 기능을 이용합니다. 자동 조회를 위해 Claude에 대화나 모델 요청을 만들지 않습니다. 사용량 조회는 실험적 `get_usage` 요청에 의존하므로 CLI 버전에 따라 동작이 달라질 수 있습니다. 실패하면 사용할 수 있는 마지막 상태줄 수신값을 유지합니다.
 
 **이 계정으로 Claude Code 열기**에서 작업 폴더를 선택하면 같은 계정으로 CLI를 실행하고 공식 상태줄 데이터도 받습니다. CLI 창을 닫아도 앱의 자동 조회는 계속됩니다. 상태줄 설정은 연결 시 백업하고 해제 시 앱이 설치한 부분만 복원합니다. 이전 상태줄 명령의 출력을 보존하려면 Git Bash가 필요합니다.
+
+### Gemini · Antigravity 연동
+
+Antigravity CLI에서 Google 계정에 로그인한 뒤 **설정 → 계정 관리 → AI 계정 추가 → Gemini → 기존 CLI 계정 연결**을 선택하세요. 파란색 Gemini 카드가 5시간·주간 잔여율과 초기화 예정 시각을 표시합니다.
+
+카드는 현재 로그인된 CLI 계정을 따라갑니다. 위젯은 공식 CLI로 한도만 조회하고, 인증은 Antigravity CLI가 처리합니다. [공식 CLI 문서](https://antigravity.google/docs/cli/reference/) · [Antigravity 약관](https://antigravity.google/terms/)
 
 ### OpenAI API 비용
 
@@ -142,7 +149,7 @@ Claude는 주간 잔여량을 크게, 5시간 잔여량을 보조로 표시합�
 | 조회·집계 | 주기·설정 |
 |---|---|
 | Codex 자동 조회 | 앱 실행 중 60초 간격 |
-| Claude 자동 조회 | 연결 직후·재실행 시, 이후 5분 간격 |
+| Claude·Gemini 자동 조회 | 연결 직후·재실행 시, 이후 5분 간격 |
 | 수동 새로고침 | 하단 버튼·F5로 표시 중인 계정 조회 |
 | 오늘 관측 사용량 집계 | 기본 30분. 설정에서 1분~3시간, 1분 단위로 변경 |
 | 사용량 추이 비교 구간 | 기본 30분. 최근 30분~24시간의 기록을 즉시 계산 |
@@ -241,6 +248,8 @@ UI만 살펴보려면 `WidgetUI`에서 `npm run dev` 후 표시된 로컬 URL에
 
 ## 변경 이력과 문서
 
+**1.3.2**에서 Antigravity의 Gemini 5시간·주간 한도를 보여주는 파란색 카드를 추가했습니다.
+
 **1.3.1**에서 Windows 11 트레이 아이콘 항상 표시 옵션을 추가하고 트레이 아이콘 배경을 둥근 사각형으로 바꿨습니다.
 
 **1.3.0**에서 트레이 아이콘으로 수납·복원되는 애니메이션과 위젯 바깥 조작 시 자동 수납을 추가했습니다.
@@ -263,7 +272,7 @@ UI만 살펴보려면 `WidgetUI`에서 `npm run dev` 후 표시된 로컬 URL에
 
 **1.2.7**: 별도 사용량 추이 화면, 현재 시각 기준 즉시 계산, 구간 상세·관측 공백 표시, Windows 전용 빌드·배포로 정리했습니다.
 
-- [1.3.1 릴리스 노트](docs/releases/1.3.1.md) · [1.3.0 릴리스 노트](docs/releases/1.3.0.md) · [1.2.15 릴리스 노트](docs/releases/1.2.15.md) · [1.2.14 릴리스 노트](docs/releases/1.2.14.md) · [1.2.13 릴리스 노트](docs/releases/1.2.13.md) · [1.2.12 릴리스 노트](docs/releases/1.2.12.md) · [1.2.11 릴리스 노트](docs/releases/1.2.11.md) · [1.2.10 릴리스 노트](docs/releases/1.2.10.md) · [1.2.9 릴리스 노트](docs/releases/1.2.9.md) · [전체 Releases](https://github.com/Mellow1213/AI_Usage_Viewer/releases)
+- [1.3.2 릴리스 노트](docs/releases/1.3.2.md) · [1.3.1 릴리스 노트](docs/releases/1.3.1.md) · [1.3.0 릴리스 노트](docs/releases/1.3.0.md) · [1.2.15 릴리스 노트](docs/releases/1.2.15.md) · [1.2.14 릴리스 노트](docs/releases/1.2.14.md) · [1.2.13 릴리스 노트](docs/releases/1.2.13.md) · [1.2.12 릴리스 노트](docs/releases/1.2.12.md) · [1.2.11 릴리스 노트](docs/releases/1.2.11.md) · [1.2.10 릴리스 노트](docs/releases/1.2.10.md) · [1.2.9 릴리스 노트](docs/releases/1.2.9.md) · [전체 Releases](https://github.com/Mellow1213/AI_Usage_Viewer/releases)
 - [Windows 개발 안내](UsageWidget/README.md) · [배포 가이드](docs/releasing.md)
 - [README 구성 점검표와 참고 저장소](docs/readme-checklist.md)
 - [성능 측정 기록](docs/performance.md) · [메모리 측정 기록](docs/memory.md)

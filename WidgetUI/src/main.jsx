@@ -18,11 +18,13 @@ const motionPreference = window.matchMedia('(prefers-reduced-motion: reduce)');
 const subscribeMotion = callback => { motionPreference.addEventListener('change', callback); window.addEventListener('usage-motion', callback); return () => { motionPreference.removeEventListener('change', callback); window.removeEventListener('usage-motion', callback); }; };
 function useReducedMotion() { return useSyncExternalStore(subscribeMotion, () => typeof native?.motionOverride === 'boolean' ? native.motionOverride : motionPreference.matches); }
 const initial = { busy: true, pinned: true, collapsed: false, viewMode: 0, bridgeInstalled: false, authBusy: false, accounts: [
-  { id: 'codex', source: 'widget', status: 'disconnected' }, { id: 'claude', source: 'widget', status: 'disconnected' }
+  { id: 'codex', source: 'widget', status: 'disconnected' }, { id: 'claude', source: 'widget', status: 'disconnected' },
+  { id: 'antigravity', source: 'system', status: 'disconnected' }
 ], providers: [] };
 const catalog = [
   { id: 'codex', name: 'Codex', symbol: '⌘', description: 'ChatGPT 구독 한도 · 자동 조회' },
-  { id: 'claude', name: 'Claude', symbol: '✳', description: 'Claude 구독 한도 · 자동 조회' }
+  { id: 'claude', name: 'Claude', symbol: '✳', description: 'Claude 구독 한도 · 자동 조회' },
+  { id: 'antigravity', name: 'Gemini', symbol: '✦', description: 'Antigravity의 Gemini 5시간·주간 한도', loginName: 'Antigravity', systemOnly: true }
 ];
 const isCodex = id => id === 'codex' || id?.startsWith('codex-');
 const serviceOf = item => item.service ?? catalog.find(service => item.id === service.id || item.id?.startsWith(`${service.id}-`))?.id;
@@ -54,12 +56,18 @@ const previewMode = previewParams.get('view') === 'compact' ? 1 : 0;
 const previewApi = previewParams.get('api');
 const previewApiCost = previewApi === 'permission' ? { status: 'permissionRequired' }
   : { status: 'ready', hasKey: true, spent: 3.42, limit: previewApi === 'usage' ? null : 20 };
+const previewProviders = [
+  { id: 'codex', status: 'ready', message: '계정 사용량', updatedAt: new Date().toISOString(), windows: [{ key: 'primary', label: '주간', usedPercent: 8, remainingPercent: 92, resetsAt: Date.now() / 1000 + 273000 }] },
+  { id: 'claude', status: 'ready', message: 'Claude Code에서 수신', updatedAt: new Date().toISOString(), windows: [{ key: 'five_hour', label: '5시간', usedPercent: 36, remainingPercent: 64, resetsAt: Date.now() / 1000 + 8280 }, { key: 'seven_day', label: '주간', usedPercent: 62, remainingPercent: 38, resetsAt: Date.now() / 1000 + 180000 }] },
+  { id: 'antigravity', status: 'ready', message: 'Antigravity에서 조회한 Gemini 사용량', updatedAt: new Date().toISOString(), windows: [{ key: 'gemini-5h', label: '5시간', usedPercent: 16, remainingPercent: 84, resetsAt: Date.now() / 1000 + 7800 }, { key: 'gemini-weekly', label: '주간', usedPercent: 32, remainingPercent: 68, resetsAt: Date.now() / 1000 + 330000 }] }
+];
+const previewGemini = preview && previewParams.get('provider') === 'antigravity';
 const previewState = { ...initial, busy: false, trayMode: previewDocked, viewMode: previewMode, lastCardView: previewMode,
   trayIconVisibility: { supported: true, visible: false },
-  openAiCost: previewApiCost, accounts: initial.accounts.map(account => ({ ...account, status: 'connected' })), providers: [
-  { id: 'codex', status: 'ready', message: '계정 사용량', updatedAt: new Date().toISOString(), windows: [{ key: 'primary', label: '주간', usedPercent: 8, remainingPercent: 92, resetsAt: Date.now() / 1000 + 273000 }] },
-  { id: 'claude', status: 'ready', message: 'Claude Code에서 수신', updatedAt: new Date().toISOString(), windows: [{ key: 'five_hour', label: '5시간', usedPercent: 36, remainingPercent: 64, resetsAt: Date.now() / 1000 + 8280 }, { key: 'seven_day', label: '주간', usedPercent: 62, remainingPercent: 38, resetsAt: Date.now() / 1000 + 180000 }] }
-] };
+  openAiCost: previewGemini ? null : previewApiCost,
+  accounts: initial.accounts.map(account => account.id !== 'antigravity' || previewGemini ? { ...account, status: 'connected' } : account),
+  providers: previewProviders.filter(provider => provider.id !== 'antigravity' || previewGemini)
+};
 if (preview) for (const provider of previewState.providers) for (const quota of provider.windows) {
   const at = minutes => Date.now() / 1000 + minutes * 60;
   quota.trend = provider.id === 'codex' ? {
@@ -212,6 +220,7 @@ function ProviderCard({ provider, account, busy, onConnect, onMeasurements, meas
   const reduce = useReducedMotion();
   const isClaude = serviceOf(provider) === 'claude';
   const service = services.find(item => item.id === serviceOf(provider));
+  const needsConnection = provider.status === 'disconnected' || provider.status === 'signingIn' || service?.systemOnly && provider.status === 'error';
   const windows = provider.windows ?? [];
   const main = windows.find(w => w.key === 'seven_day' || w.label === '주간')
     ?? windows.find(w => w.key === 'five_hour' || w.label === '5시간') ?? windows[0];
@@ -236,28 +245,28 @@ function ProviderCard({ provider, account, busy, onConnect, onMeasurements, meas
       const old = w.resetsAt && w.resetsAt * 1000 <= now;
       return <div className="secondary" key={w.key}><div><span>{w.label} 잔여</span><span>{old ? '확인 필요' : <><NumberValue value={w.remainingPercent} />%</>}</span></div><QuotaMeter key={`${w.resetsAt}:${w.label}:${account?.email}:${provider.plan ?? account?.plan}`} small quota={w} value={old ? 0 : w.remainingPercent} available={!old} label={`${provider.id} ${w.label} 잔여량`} /><TodayUsage quota={w} available={!old} observedAt={provider.updatedAt} intervalMinutes={measurementInterval} onConfigure={onMeasurements} /><div className="secondary-reset"><Clock3 size={11} /><span>{remainingTime(w.resetsAt, now)}</span></div></div>;
     })}
-    {!isClaude && provider.status === 'error' && <p className="provider-note">{provider.message}</p>}
-    {['disconnected', 'signingIn'].includes(provider.status) && <button className="connect" onClick={onConnect}><UserRound size={12} />{provider.status === 'signingIn' ? '로그인 진행 상태' : `${service?.loginName ?? service?.name ?? 'AI'} 계정 연결`}<ArrowUpRight size={12} /></button>}
-    <div className="card-foot"><span title={account?.email}>{account?.email ?? (isClaude ? 'CLAUDE CODE' : 'CODEX ACCOUNT')}</span><span>{provider.status === 'error' && main ? '조회 실패 · 이전 값' : ageText(provider.updatedAt, now)}</span></div>
+    {!isClaude && provider.status === 'error' && (main || !service?.systemOnly) && <p className="provider-note">{provider.message}</p>}
+    {needsConnection && <button className="connect" onClick={onConnect}><UserRound size={12} />{provider.status === 'signingIn' ? '로그인 진행 상태' : `${service?.loginName ?? service?.name ?? 'AI'} 계정 연결`}<ArrowUpRight size={12} /></button>}
+    <div className="card-foot"><span title={account?.email}>{account?.email ?? (service?.systemOnly ? 'ANTIGRAVITY CLI' : isClaude ? 'CLAUDE CODE' : 'CODEX ACCOUNT')}</span><span>{provider.status === 'error' && main ? '조회 실패 · 이전 값' : ageText(provider.updatedAt, now)}</span></div>
   </motion.section>;
 }
 
 function CompactProvider({ provider, account, intervalMinutes, windowMinutes, onMeasurements }) {
   const now = useProviderClock(provider, windowMinutes);
-  const claude = serviceOf(provider) === 'claude';
+  const hasWeeklyAndSession = ['claude', 'antigravity'].includes(serviceOf(provider));
   const windows = provider.windows ?? [];
-  // Compact Claude prioritizes the weekly pool. Keep the 5h quota separate
+  // Compact dual-quota cards prioritize the weekly pool. Keep the 5h quota separate
   // so a missing or expired weekly value never borrows its percentage.
-  const main = claude ? windows.find(w => w.key === 'seven_day' || w.label === '주간')
+  const main = hasWeeklyAndSession ? windows.find(w => w.label === '주간')
     : windows.find(w => w.label === '5시간') ?? windows[0];
-  const sub = claude ? windows.find(w => w.key === 'five_hour' || w.label === '5시간') : null;
+  const sub = hasWeeklyAndSession ? windows.find(w => w.label === '5시간') : null;
   const available = quota => !!quota && (!quota.resetsAt || quota.resetsAt * 1000 > now);
   const valid = available(main);
   return <div className={providerClass(provider)} data-account-id={provider.id}>
     <span className="compact-name" title={[providerName(provider), account?.email].filter(Boolean).join(' · ')}><AccountLabel account={provider} /><PlanLabel id={provider.id} plan={provider.plan ?? account?.plan} /></span>
     <strong>{valid ? <><NumberValue value={main.remainingPercent} /><small>%</small></> : '—'}</strong>
-    <div className="compact-period"><span className="compact-label">{provider.status === 'connecting' ? '자동 연결 중' : main?.label ?? (claude ? '주간' : '수신 대기')}</span><CompactReset quota={main} label={main?.label ?? (claude ? '주간' : '한도')} now={now} /></div>
-    {claude ? <div className="compact-subquota" aria-label="Claude 5시간 잔여량"><div className="compact-period"><span>5시간</span><CompactReset quota={sub} label="5시간" now={now} /></div><span className="compact-subvalue">{available(sub) ? <><NumberValue value={sub.remainingPercent} />%</> : '—'}</span></div> : <div className="compact-subquota-slot" aria-hidden="true" />}
+    <div className="compact-period"><span className="compact-label">{provider.status === 'connecting' ? '자동 연결 중' : main?.label ?? (hasWeeklyAndSession ? '주간' : '수신 대기')}</span><CompactReset quota={main} label={main?.label ?? (hasWeeklyAndSession ? '주간' : '한도')} now={now} /></div>
+    {hasWeeklyAndSession ? <div className="compact-subquota" aria-label={`${defaultName(provider)} 5시간 잔여량`}><div className="compact-period"><span>5시간</span><CompactReset quota={sub} label="5시간" now={now} /></div><span className="compact-subvalue">{available(sub) ? <><NumberValue value={sub.remainingPercent} />%</> : '—'}</span></div> : <div className="compact-subquota-slot" aria-hidden="true" />}
     <TodayUsage quota={main} available={valid} observedAt={provider.updatedAt} compact intervalMinutes={intervalMinutes} onConfigure={onMeasurements} />
   </div>;
 }
@@ -305,10 +314,14 @@ function Accounts({ state, onAdd, onRemove, onRestore, onRename, expandedId, onE
           <span className={`account-status ${connected ? 'connected' : ''}`}>{!visible ? '숨김' : connecting ? '자동 연결 중' : signing ? '로그인 중' : connected ? '연결됨' : failed ? '연결 오류' : '미연결'}</span><ChevronDown size={13} />
         </button>
         {expanded && <div className="account-details" id={`account-details-${account.id}`}>
-        <h3 className="settings-section-title">로그인</h3>
-        <p className="account-source">{account.source === 'system' ? connecting ? '기존 CLI 계정 확인 중' : '기존 CLI 계정 사용' : '이 앱의 전용 계정'}</p>
+        <h3 className="settings-section-title">{service?.systemOnly ? 'Antigravity CLI 연결' : '로그인'}</h3>
+        {service?.systemOnly ? <p className="account-source">Antigravity CLI 1.5.22 이상에서 Google 계정에 로그인한 뒤 연결하세요.</p>
+          : <p className="account-source">{account.source === 'system' ? connecting ? '기존 CLI 계정 확인 중' : '기존 CLI 계정 사용' : '이 앱의 전용 계정'}</p>}
         {account.message && <p className="account-message">{account.message}</p>}
-        {connecting ? null : signing ? <>
+        {connecting ? null : service?.systemOnly ? <div className="account-buttons">
+          {!connected && <button className="account-primary" disabled={locked || !native} onClick={() => send('useExistingAccount', { accountId: account.id })}><UserRound size={13} />기존 CLI 계정 연결</button>}
+          {(connected || account.enabled) && <button className="account-secondary" disabled={locked || !native} onClick={() => send('logoutAccount', { accountId: account.id })}>연결 해제</button>}
+        </div> : signing ? <>
           <p>{claude ? '공식 Claude Code 창과 브라우저에서 직접 완료해주세요.' : '브라우저에서 ChatGPT 로그인을 직접 완료해주세요.'}</p>
           <div className="account-buttons"><button className="account-secondary" onClick={() => send('cancelLogin')}>로그인 취소</button>{!claude && <button className="account-secondary" onClick={() => send('reopenLogin')}>브라우저 다시 열기</button>}</div>
         </> : <>
@@ -333,12 +346,13 @@ function EmptyDashboard({ onAdd }) {
 }
 
 function ProviderPicker({ state, onAdd }) {
-  return <div className="provider-picker"><p>추가할 계정의 AI를 선택하세요. 같은 AI도 여러 번 추가할 수 있습니다.</p><div className="provider-catalog">{(state.serviceCatalog ?? catalog).map(service => {
+  return <div className="provider-picker"><p>추가할 AI를 선택하세요.</p><div className="provider-catalog">{(state.serviceCatalog ?? catalog).map(service => {
     const added = state.providers.some(provider => provider.id === service.id);
-    return <button key={service.id} className={`catalog-option ${service.id}`} aria-label={`${service.name} 추가`} disabled={state.busy || state.authBusy} onClick={() => onAdd(service.id)}>
-      <span className="catalog-symbol">{service.id === 'codex' ? <Command size={18} aria-hidden="true" /> : service.symbol}</span><span className="catalog-copy"><strong>{added ? `${service.name} 계정 추가` : service.name}</strong><small>{service.description} · 여러 계정</small></span><Plus size={14} />
+    const alreadyVisible = service.systemOnly && added;
+    return <button key={service.id} className={`catalog-option ${service.id}`} aria-label={`${service.name} 추가`} disabled={state.busy || state.authBusy || alreadyVisible} onClick={() => onAdd(service.id)}>
+      <span className="catalog-symbol">{service.id === 'codex' ? <Command size={18} aria-hidden="true" /> : service.symbol}</span><span className="catalog-copy"><strong>{added && !alreadyVisible ? `${service.name} 계정 추가` : service.name}</strong><small>{service.description}{alreadyVisible ? ' · 추가됨' : !service.systemOnly && ' · 여러 계정'}</small></span>{!alreadyVisible && <Plus size={14} />}
     </button>;
-  })}</div><p className="settings-help">추가한 계정은 계정 관리에서 로그인할 수 있습니다.</p>
+  })}</div><p className="settings-help">추가한 계정은 계정 관리에서 연결할 수 있습니다.</p>
   </div>;
 }
 
@@ -624,10 +638,12 @@ function App() {
     else setState(s => {
       const added = s.providers.some(p => p.id === id);
       const accountId = added ? `${id}-${crypto.randomUUID().replaceAll('-', '')}` : id;
-      const title = catalog.find(service => service.id === id)?.name ?? 'AI';
+      const service = catalog.find(item => item.id === id);
+      const title = service?.name ?? 'AI';
       const name = added ? `${title} ${s.accounts.filter(a => serviceOf(a) === id).length + 1}` : title;
-      const provider = { ...(preview ? previewState.providers.find(p => p.id === id) : { status: 'disconnected', message: '계정을 연결해주세요.', windows: [] }), id: accountId, service: id, name };
-      return { ...s, providers: [...s.providers, provider], accounts: s.accounts.some(a => a.id === accountId) ? s.accounts : [...s.accounts, { id: accountId, service: id, name, status: preview ? 'connected' : 'disconnected', source: 'widget' }] };
+      const provider = { ...(preview ? previewProviders.find(p => p.id === id) : { status: 'disconnected', message: '계정을 연결해주세요.', windows: [] }), id: accountId, service: id, name };
+      const account = { id: accountId, service: id, name, status: preview ? 'connected' : 'disconnected', source: service?.systemOnly ? 'system' : 'widget' };
+      return { ...s, providers: [...s.providers, provider], accounts: s.accounts.some(a => a.id === accountId) ? s.accounts.map(a => a.id === accountId ? { ...a, ...account } : a) : [...s.accounts, account] };
     });
   };
   const removeProvider = id => {
@@ -641,7 +657,7 @@ function App() {
       if (s.providers.some(p => p.id === id)) return s;
       const account = s.accounts.find(a => a.id === id);
       if (!account) return s;
-      const source = preview ? previewState.providers.find(p => p.id === serviceOf(account)) : { status: 'disconnected', message: '계정을 연결해주세요.', windows: [] };
+      const source = preview ? previewProviders.find(p => p.id === serviceOf(account)) : { status: 'disconnected', message: '계정을 연결해주세요.', windows: [] };
       return { ...s, providers: [...s.providers, { ...source, id, service: serviceOf(account), name: account.name, defaultName: account.defaultName, nickname: account.nickname }] };
     });
   };
@@ -684,7 +700,7 @@ function App() {
       {menuPage === 'accounts' ? <Accounts state={state} onAdd={openPicker} onRemove={removeProvider} onRestore={restoreProvider} onRename={renameAccount} expandedId={expandedAccountId} onExpand={setExpandedAccountId} />
         : menuPage === 'providers' ? <ProviderPicker state={state} onAdd={addProvider} />
         : menuPage === 'measurement' ? <MeasurementSettings state={state} onChange={changeMeasurement} onTrends={() => openSettingsPage('trends')} />
-        : menuPage === 'trends' ? <UsageTrends providers={state.providers} options={measurementOptions} windowMinutes={state.measurementWindowMinutes ?? 30} onWindow={minutes => changeMeasurement('window', minutes)} onVisible={setTrendsVisible} sourceLabel={providerName} initialView={restoredUI?.trendView} />
+        : menuPage === 'trends' ? <UsageTrends providers={state.providers.filter(provider => serviceOf(provider) !== 'antigravity')} options={measurementOptions} windowMinutes={state.measurementWindowMinutes ?? 30} onWindow={minutes => changeMeasurement('window', minutes)} onVisible={setTrendsVisible} sourceLabel={providerName} initialView={restoredUI?.trendView} />
         : menuPage === 'history' ? <UsageHistory history={state.history} accounts={state.accounts ?? []} onVisible={setHistoryVisible} initialView={restoredUI?.historyView} />
         : menuPage === 'appearance' ? <AppearanceSettings state={state} onAction={action} />
         : menuPage === 'updates' && !menuBar ? <UpdateSettings update={state.update} onAction={action} authBusy={state.authBusy} />

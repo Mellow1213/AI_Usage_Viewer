@@ -10,6 +10,12 @@ For normal development, run `build-dev-widget.ps1` (which calls `build-widget.ps
 
 Daily use runs the installed application from the Windows Start menu, outside the coding tool's package environment, using the normal `%LOCALAPPDATA%\AIUsageWidget` profile. `run-widget.cmd` is installation-only and must not fall back to development binaries. A packaged parent's AppData redirection can select a different profile even when the visible path is identical; do not launch the daily-use app directly from the coding tool or point it at a `Packages/.../LocalCache` profile. Local account migration must preserve backups and must not stop, update or restart the existing app automatically.
 
+# Provider usage conditions
+
+Before implementing, changing, verifying or releasing a usage integration, review the provider's current official terms and documentation for the intended interface, account type and data access. Keep automated checks on isolated fixtures. When the user explicitly requests a live quota check, use the official read-only command with the CLI's existing login and report only the requested quota fields.
+
+For Antigravity, use the unmodified official CLI's `agy usage --json` and the current user's own CLI login. Keep authentication inside the official CLI and keep live quota output out of test fixtures, preview files and repository logs. Review any applicable organization terms for managed accounts. [CLI reference](https://antigravity.google/docs/cli/reference/) · [Antigravity terms](https://antigravity.google/terms/)
+
 # User approval before delivery
 
 Prepare application changes, isolated local builds, checks and a concrete preview for review first. Remote pushes, updates to origin/main and public releases require the user's explicit approval of the prepared result. A request to implement a feature is not approval to deploy it. Without that approval, stop after local verification and report that the change is awaiting review. Never reuse or replace the already published 1.2.6 tag or assets.
